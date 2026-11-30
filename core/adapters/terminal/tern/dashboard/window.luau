@@ -122,8 +122,8 @@ local function projectRole(a: any, info: any): string
 	local role, proj = roleOf(a, info)
 	return if role then proj .. " · " .. role else proj
 end
--- CSS clip-path hexagon, coloured per role (dev amber, support mint, ops green, reviewer cream).
-local function hex(role: string?): any return el("i", "awb-hex " .. (role or "none")) end
+-- A hexagon glyph coloured per role (dev amber, support mint, ops green, reviewer cream): Tern's CSS has no clip-path.
+local function hex(role: string?): any return el("i", "awb-hex " .. (role or "none"), "⬢") end
 local function badgeOf(role: string?, label: string): any
 	return el("span", "awb-badge " .. (role or "none"), nil, { hex(role), span("t", string.upper(label)) })
 end
@@ -789,8 +789,8 @@ tern.css("board", [[
 .awb-strip.more{border-color:transparent;color:var(--mint);cursor:default}
 .awb-skind{letter-spacing:1.5px;font-size:10.5px;min-width:150px}
 .awb-stext{color:var(--cream);overflow:hidden;text-overflow:ellipsis}
-.awb-hex{display:inline-block;width:11px;height:12px;flex:none;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);background:var(--mint);opacity:.45;font-size:0}
-.awb-hex.dev{background:var(--amber);opacity:1}.awb-hex.support{background:var(--mint);opacity:1}.awb-hex.ops{background:var(--green);opacity:1}.awb-hex.reviewer{background:var(--cream);opacity:1}
+.awb-hex{display:inline-block;flex:none;font-style:normal;font-size:15px;line-height:1;color:var(--mint);opacity:.45}
+.awb-hex.dev{color:var(--amber);opacity:1}.awb-hex.support{color:var(--mint);opacity:1}.awb-hex.ops{color:var(--green);opacity:1}.awb-hex.reviewer{color:var(--cream);opacity:1}
 .awb-badge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;letter-spacing:1.5px;color:var(--mint)}
 .awb-badge.dev .t{color:var(--amber)}.awb-badge.support .t{color:var(--mint)}.awb-badge.ops .t{color:var(--green)}.awb-badge.reviewer .t{color:var(--cream)}
 .awb-model{font-size:11px;border:1px solid currentColor;border-radius:3px;padding:0 5px;opacity:.9}
@@ -823,7 +823,7 @@ tern.css("board", [[
 .awb-group.needs{color:var(--amber)}.awb-group.working{color:var(--green)}.awb-group.idle{color:var(--mint)}
 .awb-gline{flex:1;height:1px;background:currentColor;opacity:.3}
 .awb-more{color:var(--mint);padding:6px 42px;cursor:pointer}
-.awb-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px;padding:2px 20px 8px}
+.awb-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:2px 20px 8px}
 .awb-card{background:var(--panel);border-left:3px solid var(--mint);padding:8px 12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;min-width:0}
 .awb-card.needs{border-color:var(--amber)}.awb-card.working{border-color:var(--green)}.awb-card.notrun{opacity:.6}
 .awb-card.sel{outline:1px solid var(--green);background:var(--hi)}
