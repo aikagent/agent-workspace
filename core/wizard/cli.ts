@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * agent-workspace setup.
- *   ./setup                          the setup wizard: tools, sign-in, org, import, projects, agents, context, MCP, routing, delegation, vault, verify;
+ *   ./setup                          the setup wizard: tools, sign-in, org, import, projects, agents, context, MCP, routing, delegation, agents board, vault, verify;
  *                                    resumes where it stopped and ends by offering the Main session (omp in this folder)
  *   ./setup check                    show which tools are installed
  *   ./setup org add <git-url>        clone an org repo into orgs/<id>
@@ -16,12 +16,14 @@
  *                                    for project agents only; with own, agents launch without the workspace router
  *   ./setup routing off              agents go back to your own omp setup
  *   ./setup delegation on|off|show   Main can hand work to project agents (turns the delegation extension on in every agent launch)
+ *   ./setup dashboard on|off|show    the agents board: a live Tern screen of every omp agent, subagent, delegation and provider limit
  *   ./setup verify                   check the workspace on disk
  */
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnRunner, usage, usageLines } from "./src/omp";
+import { dashboardChecks, dashboardOff, dashboardOn, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./src/dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkCommand } from "./src/delegation";
 import { passChecks } from "./src/pass";
 import { runWizard } from "./src/tui";
@@ -45,7 +47,7 @@ function print(value: unknown): void {
 
 async function main(args: string[]): Promise<void> {
   const [cmd, sub, a, b] = args;
-  switch (`${cmd ?? ""} ${["org", "project", "role", "vault", "routing", "delegation"].includes(cmd ?? "") ? sub ?? "" : ""}`.trim()) {
+  switch (`${cmd ?? ""} ${["org", "project", "role", "vault", "routing", "delegation", "dashboard"].includes(cmd ?? "") ? sub ?? "" : ""}`.trim()) {
     case "":
       return runWizard({ root: ROOT, core: CORE, callerCwd: CALLER_CWD, home: homedir(), run: spawnRunner });
     case "check":
@@ -80,6 +82,14 @@ async function main(args: string[]): Promise<void> {
       return print("delegation off");
     case "delegation show":
       return print(delegationChecks(ROOT, CORE, homedir(), spawnRunner).map((c) => `${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`).join("\n"));
+    case "dashboard on":
+      dashboardOn(homedir(), process.execPath, Bun.which);
+      return print(`agents board on; link the Tern plugin once: ${dashboardLinkCommand(CORE)}`);
+    case "dashboard off":
+      dashboardOff(homedir());
+      return print(`agents board off; to remove the Tern plugin too: ${ternUnlinkCommand}`);
+    case "dashboard show":
+      return print(dashboardChecks(ROOT, CORE, homedir(), spawnRunner).map((c) => `${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`).join("\n"));
     case "org add":
       return print(`added org ${orgAdd(ROOT, need(a, "git-url"), CORE)}`);
     case "project add": {
@@ -97,7 +107,7 @@ async function main(args: string[]): Promise<void> {
     case "vault new":
       return print(newVault(ROOT, need(a, "path"), CORE, CALLER_CWD));
     case "verify": {
-      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...passChecks(homedir(), process.env)];
+      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...dashboardChecks(ROOT, CORE, homedir(), spawnRunner), ...passChecks(homedir(), process.env)];
       for (const c of checks) console.log(`${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`);
       if (checks.some((c) => !c.ok)) process.exitCode = 1;
       return;

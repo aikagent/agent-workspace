@@ -21,6 +21,20 @@ function apply(root: string, core: string, on: boolean): void {
 export const delegationOn = (root: string, core: string): void => apply(root, core, true);
 export const delegationOff = (root: string, core: string): void => apply(root, core, false);
 
+/** Whether Tern's plugin list shows `id` loaded and not among its problems. */
+export function ternPluginLoaded(run: Runner, cwd: string, id: string): boolean {
+  try {
+    const r = run("tern", ["plugin", "list", "--json"], { cwd, timeoutMs: 15_000 });
+    const parsed: unknown = r.status === 0 ? JSON.parse(r.stdout) : undefined;
+    const items = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" && Array.isArray(Reflect.get(parsed, "plugins")) ? Reflect.get(parsed, "plugins") : [];
+    const problems: unknown = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? Reflect.get(parsed, "problems") : undefined;
+    const flagged = Array.isArray(problems) && problems.some((x) => JSON.stringify(x).includes(id));
+    return !flagged && items.some((x: unknown) => x && typeof x === "object" && Reflect.get(x, "id") === id && Reflect.get(x, "loaded") !== false && Reflect.get(x, "status") !== "error");
+  } catch {
+    return false;
+  }
+}
+
 const runtimeDir = (home: string) => join(home, ".agent-workspace", "delegation");
 
 /** Checks for `verify`: loader, Tern plugin loaded, every agent launched with the extension, runtime dir writable. */
@@ -29,16 +43,7 @@ export function delegationChecks(root: string, core: string, home: string, run: 
   if (!delegationEnabled(ws)) return [{ check: "delegation off", ok: true }];
   const checks: Check[] = [{ check: "delegation loader present", ok: existsSync(join(root, ".omp", "extensions", "delegation.ts")), detail: ".omp/extensions/delegation.ts is missing" }];
 
-  let loaded = false;
-  try {
-    const r = run("tern", ["plugin", "list", "--json"], { cwd: root, timeoutMs: 15_000 });
-    const parsed: unknown = r.status === 0 ? JSON.parse(r.stdout) : undefined;
-    const items = Array.isArray(parsed) ? parsed : parsed && typeof parsed === "object" && Array.isArray(Reflect.get(parsed, "plugins")) ? Reflect.get(parsed, "plugins") : [];
-    const problems: unknown = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? Reflect.get(parsed, "problems") : undefined;
-    const flagged = Array.isArray(problems) && problems.some((x) => JSON.stringify(x).includes("omp-delegation"));
-    loaded = !flagged && items.some((x: unknown) => x && typeof x === "object" && Reflect.get(x, "id") === "omp-delegation" && Reflect.get(x, "loaded") !== false && Reflect.get(x, "status") !== "error");
-  } catch {}
-  checks.push({ check: "tern plugin omp-delegation loaded", ok: loaded, detail: `run: ${ternLinkCommand(core)}` });
+  checks.push({ check: "tern plugin omp-delegation loaded", ok: ternPluginLoaded(run, root, "omp-delegation"), detail: `run: ${ternLinkCommand(core)}` });
 
   const ext = `-e '${delegationExtension(core)}'`;
   for (const p of ws.projects) {

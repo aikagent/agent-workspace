@@ -1,0 +1,7 @@
+schema = 1
+id = "agents-board"
+name = "agents board"
+version = "0.1.0"
+description = "Mission control: every omp agent, its subagents and delegations, and provider limits, in one Tern tab."
+icon = "sparkle"
+window = "window.luau"

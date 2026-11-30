@@ -38,9 +38,10 @@ cd agent-workspace
 | 8 | MCP servers | Finds servers configured for Claude Code, Cursor, Gemini, Windsurf, VS Code, OpenCode and Codex, converts them to omp's format and stores their secrets with pass. |
 | 9 | Model routing | Shows each provider's usage; keeps your own setup if omp already routes, otherwise proposes an ordered model list per role. If you already route subagents with your own extension, asks which router project agents should use. |
 | 10 | Delegation | Explains Main→project-agent delegation; on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
-| 11 | Notes vault | Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded. |
-| 12 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
-| 13 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `omp` in this folder. |
+| 11 | Agents board | Explains the board (see [Agents board](#agents-board)); on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
+| 12 | Notes vault | Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded. |
+| 13 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), the agents board (tool paths, Tern plugin), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
+| 14 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `omp` in this folder. |
 
 **Resume:** progress is saved after each step. If you stop (Ctrl+C), close the terminal or a step fails, the next `./setup` offers *Resume at &lt;step&gt;*. On a finished workspace it offers *Change one step*, *Go through all steps again* (keeps everything set up) or *Launch the Main session*.
 
@@ -81,6 +82,7 @@ Without pass (or before `pass init <gpg-id>`), the wizard warns on every run and
 | `./setup role add <org>/<project> <role>` | Resolves the role (core → org → project) and writes the agent to `agents/<org>/<project>/<role>/`: `role.md` (context, rules, instructions), `overlay.yml` (tool approvals and MCP isolation for omp; shell commands run without asking except those in `core/workflow/destructive-commands.yml` and the org's `destructive-commands.yml`; your own omp settings, such as a global bash prompt, still apply), `agent.yml` (launch command and model) |
 | `./setup vault find` / `use <path>` / `new <path>` | Uses an existing notes vault, or creates one with the default structure |
 | `./setup delegation on` / `off` / `show` | Lets Main hand work to project agents (adds the delegation extension to every agent launch); `show` lists the checks |
+| `./setup dashboard on` / `off` / `show` | Turns the agents board on (records the paths of bun, omp and tern in `~/.agent-workspace/dashboard/config.json`; prints the `tern plugin link` command) or off; `show` lists the checks |
 | `./setup routing show` / `set <role> <provider/model>…` / `limits <short%> <week%>` / `router workspace\|own [--own <name>…]` / `off` | Shows your providers' usage and the routing (including which router project agents use); sets the models per omp model role for usage-based routing; picks the subagent router (regenerates the agents) |
 | `./setup verify` | Checks everything on disk, including pass references |
 
@@ -116,6 +118,17 @@ The Main session hands a bounded task to a project agent and gets the result bac
 
 **Turning it on.** The wizard's Delegation step (on by default when omp and Tern are found), or `./setup delegation on`, sets `delegation: on` in `workspace.yml` and adds the delegation extension (`core/adapters/agent/omp/delegation/`, loaded with `omp -e`) to every agent launch, including agents added or imported later. Main loads it from `.omp/extensions/delegation.ts` when `omp` starts in this folder. The Tern plugin (`core/adapters/terminal/tern/delegation/`) is linked once with `tern plugin link <core>/adapters/terminal/tern/delegation`; the wizard shows the command and asks first. Nothing is written into `~/.omp`. Runtime files live in `~/.agent-workspace/` (`delegation/` mailbox, `sessions/` per agent). `./setup verify` checks the loader, the plugin, every launch command and the runtime folder.
 
+## Agents board
+
+A live screen inside Tern, opened from the palette as **Agents board** (and when Tern starts): every omp agent running on this machine, not only the ones generated here. It only reads.
+
+- **Table and cards:** per agent its project and role, state (working, waiting for you, idle), last message, the subagents it runs (running, done, failed, with type and model) and the delegations it has open. Group by project or by state. Click an agent to see its details; *focus* jumps to its Tern pane, and an agent that is not running starts in a new tab from its `agent.yml`.
+- **Roles and types:** your roles with their model tier and where they are staffed, every subagent type omp can spawn with its runs in the last 7 days, and a timeline of the last two hours.
+- **Alerts:** an agent waiting for you, a subagent running over 20 minutes, one omp session open in several panes, a provider near or past its skip threshold.
+- **Provider limits:** per provider one meter per window length with the skip threshold and an even-pace mark, and the routing settings. *Save* asks first, then runs `./setup routing limits <short> <week>`; that is the only thing the board can change.
+
+**Turning it on.** The wizard's Agents board step (on by default when omp and Tern are found), or `./setup dashboard on`, records the absolute paths of bun, omp and tern in `~/.agent-workspace/dashboard/config.json` (Tern.app's PATH has none of them) and prints `tern plugin link <core>/adapters/terminal/tern/dashboard`, which the wizard offers to run. The workspace root is taken from where the plugin lives. Logs and caches stay in `~/.agent-workspace/dashboard/`, never in the plugin folder (Tern reloads a plugin when a file in its folder changes). `./setup dashboard off` removes the config; the plugin then shows how to turn it back on. A collector (`collect.ts`, run with bun every 5 s while the board is open) reads omp's session files, Tern's pane list, `agents/` and the delegation mailbox; nothing is written outside `~/.agent-workspace/dashboard/`.
+
 ## Model routing
 
 Off by default: project agents then use your own omp setup. `./setup routing set <role> <provider/model> …` lists, for one omp model role, the models to use in order, across the providers you are signed in to. With routing on:
@@ -150,7 +163,7 @@ docs/index.html         the user guide
 core/
   workflow/roles/       core roles: dev, support, reviewer, ops
   adapters/agent/       how generated agents run on omp (overlays, usage router) or any other agent
-  adapters/terminal/    the Tern plugin that opens and places delegated agents
+  adapters/terminal/    the Tern plugins: delegation (opens and places delegated agents) and the agents board
   templates/org/        start your org repo from this
   templates/notes/      default notes vault structure
   templates/workspace.example.yml

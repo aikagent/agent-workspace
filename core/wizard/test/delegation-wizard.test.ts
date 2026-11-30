@@ -52,9 +52,9 @@ describe("delegation", () => {
     expect(launch()).toContain(EXT);
   });
 
-  test("the step sits between routing and vault", () => {
+  test("the step sits between routing and the agents board", () => {
     expect(STEPS.indexOf("delegation")).toBe(STEPS.indexOf("routing") + 1);
-    expect(STEPS.indexOf("vault")).toBe(STEPS.indexOf("delegation") + 1);
+    expect(STEPS.indexOf("dashboard")).toBe(STEPS.indexOf("delegation") + 1);
   });
 
   test("checks: off is one ok line", () => {
