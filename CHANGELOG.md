@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-### Agents board
+### Fixes
+- Agents board: role badges show a coloured hexagon; they rendered as plain squares because Tern's CSS has no `clip-path`.
+- Agents board: cards sit in two columns instead of one full-width column (Tern's CSS has no `repeat(auto-fill, minmax())`).
+
+## v0.2.0 — 2026-11-30
+
+### Agents board (#7)
 A live "mission control" tab in Tern for every omp agent on the machine: what each is doing, its subagents and delegations, roles and subagent types, provider limits against the routing thresholds, and the routing limits you can change from the board.
 
 - Turn it on with `./setup dashboard on`, then link the Tern plugin once (the command is printed). `./setup dashboard off|show`, a `./setup verify` check and a wizard step (when Tern is installed) come with it.
