@@ -7,11 +7,12 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import { join, relative, resolve } from "node:path";
 import { readOrgProjects, runImport, scanSource, type Entry } from "./importer";
 import { addToOmp, scanServers, toOmp } from "./mcp";
-import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, login, modelRoles, proposeRouting, smoke, usage, usageLines, type Runner } from "./omp";
+import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, login, modelRoles, pluginExtensionEntries, proposeRouting, smoke, usage, usageLines, type Runner } from "./omp";
 import { delegationChecks, delegationOff, delegationOn, ternLinkArgs, ternLinkCommand } from "./delegation";
 import { passChecks, passStore } from "./pass";
 import { STEPS, loadProgress, markDone, nextStep, restart, type Step } from "./progress";
 import {
+  detectOwnRouters,
   findVaults,
   delegationEnabled,
   loadWorkspace,
@@ -23,6 +24,7 @@ import {
   routingLimits,
   routingClear,
   routingOff,
+  routingRouter,
   routingSet,
   saveContext,
   saveWorkspace,
@@ -405,6 +407,7 @@ async function routing(ctx: Ctx): Promise<void> {
   } else p.log.info("omp reports no usage for your providers, so usage-based routing has nothing to go on.");
 
   const current = loadWorkspace(ctx.root).routing;
+  const deps = { run: ctx.run, agentDir: join(ctx.home, ".omp", "agent") };
   const own = hasOwnRouting(ctx.run, ctx.root, join(ctx.home, ".omp", "agent"));
   const choice = answer(
     await p.select({
@@ -417,14 +420,36 @@ async function routing(ctx: Ctx): Promise<void> {
           ]
         : [
             { value: "keep", label: own ? "Keep my setup (routing off)" : "Leave it off", hint: own ? "your omp already has fallback chains or a router" : "agents use your omp defaults" },
-            { value: "set", label: "Set up usage-based routing", hint: own ? "two routers would both pick subagent models" : "switch provider before a limit is reached" },
+            { value: "set", label: "Set up usage-based routing", hint: own ? "yours is switched off for project agents, or used instead of the workspace's" : "switch provider before a limit is reached" },
           ],
       initialValue: current || own || !reports?.length ? "keep" : "set",
     }),
   );
+  // The engineer's own routers keep their place in the list; newly detected ones join them.
+  const askRouter = async () => {
+    const candidates = detectOwnRouters([join(deps.agentDir, "extensions")], pluginExtensionEntries(ctx.run, ctx.root));
+    if (!candidates.length) return;
+    const names = candidates.join(", ");
+    const router = answer(
+      await p.select({
+        message: `You already route subagents with ${names}. Which router should project agents use?`,
+        options: [
+          { value: "workspace", label: "The workspace's router", hint: `yours (${names}) is switched off for project agents only` },
+          { value: "own", label: "Yours", hint: "no workspace router for project agents" },
+        ],
+        initialValue: "workspace",
+      }),
+    );
+    const recorded = loadWorkspace(ctx.root).routing?.ownRouters ?? [];
+    routingRouter(ctx.root, ctx.core, router, [...new Set([...recorded, ...candidates])], deps);
+  };
   if (choice === "off") {
-    routingOff(ctx.root, ctx.core);
+    routingOff(ctx.root, ctx.core, deps);
     return p.log.success("Routing off; agents regenerated");
+  }
+  if (choice === "keep") {
+    if (current && current.ownRouters === undefined) await askRouter();
+    return;
   }
   if (choice !== "set") return;
 
@@ -439,15 +464,16 @@ async function routing(ctx: Ctx): Promise<void> {
       .split(",")
       .map((m) => m.trim())
       .filter(Boolean);
-    if (models.length) routingSet(ctx.root, ctx.core, role, models);
-    else routingClear(ctx.root, ctx.core, role);
+    if (models.length) routingSet(ctx.root, ctx.core, role, models, deps);
+    else routingClear(ctx.root, ctx.core, role, deps);
   }
   if (!loadWorkspace(ctx.root).routing) return;
   const r = loadWorkspace(ctx.root).routing;
   if (answer(await p.confirm({ message: `Change the thresholds (skip a provider at ${r?.short}% of its short window, ${r?.week}% of its weekly)?`, initialValue: false }))) {
     const num = async (message: string, v: number) => Number(answer(await p.text({ message, initialValue: String(v) })));
-    routingLimits(ctx.root, ctx.core, await num("Short-window limit (%)", r?.short ?? 95), await num("Weekly limit (%)", r?.week ?? 80));
+    routingLimits(ctx.root, ctx.core, await num("Short-window limit (%)", r?.short ?? 95), await num("Weekly limit (%)", r?.week ?? 80), deps);
   }
+  await askRouter();
   p.log.success("Routing set; agents regenerated");
 }
 

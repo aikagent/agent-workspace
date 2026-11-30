@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { catalog, draft, modelRoles, proposeRouting, usageLines, type Runner } from "../src/omp";
+import { catalog, draft, modelRoles, pluginExtensionEntries, proposeRouting, usageLines, type Runner } from "../src/omp";
 
 const CORE = "/tool/core";
 const calls: { cmd: string; args: string[]; cwd: string }[] = [];
@@ -51,6 +51,23 @@ describe("reading omp's model setup", () => {
     });
     expect(catalog(runner(out), "/r")).toEqual({ a: ["a/mid"], b: ["b/mid"] });
     expect(catalog(runner("", 1), "/r")).toEqual({});
+  });
+});
+
+describe("pluginExtensionEntries", () => {
+  test("reads enabled npm plugins' manifest extensions, relative to the plugin path; marketplace is ignored", () => {
+    const out = JSON.stringify({
+      npm: [
+        { name: "a", version: "1", path: "/p/a", manifest: { extensions: ["ext/one.ts", "ext/two"] }, enabled: true },
+        { name: "b", path: "/p/b", manifest: { extensions: "ext/three.ts" }, enabled: true },
+        { name: "c", path: "/p/c", manifest: { extensions: "ext/four.ts" }, enabled: false },
+        { name: "d", path: "/p/d", enabled: true },
+      ],
+      marketplace: [{ id: "x", entries: [{ installPath: "/p/x" }] }],
+    });
+    expect(pluginExtensionEntries(runner(out), "/r")).toEqual(["/p/a/ext/one.ts", "/p/a/ext/two", "/p/b/ext/three.ts"]);
+    expect(pluginExtensionEntries(runner("not json"), "/r")).toEqual([]);
+    expect(pluginExtensionEntries(runner("", 1), "/r")).toEqual([]);
   });
 });
 

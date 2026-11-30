@@ -36,7 +36,7 @@ cd agent-workspace
 | 6 | Agents | Pick roles per project; each becomes a generated agent. A role that loosens its parent is refused, with the reason. |
 | 7 | Project context | omp reads each repo headless and read-only and drafts `context.md`. You see the draft and decide; an existing org file is kept unless you replace it. |
 | 8 | MCP servers | Finds servers configured for Claude Code, Cursor, Gemini, Windsurf, VS Code, OpenCode and Codex, converts them to omp's format and stores their secrets with pass. |
-| 9 | Model routing | Shows each provider's usage; keeps your own setup if omp already routes, otherwise proposes an ordered model list per role. |
+| 9 | Model routing | Shows each provider's usage; keeps your own setup if omp already routes, otherwise proposes an ordered model list per role. If you already route subagents with your own extension, asks which router project agents should use. |
 | 10 | Delegation | Explains Main→project-agent delegation; on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
 | 11 | Notes vault | Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded. |
 | 12 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
@@ -81,7 +81,7 @@ Without pass (or before `pass init <gpg-id>`), the wizard warns on every run and
 | `./setup role add <org>/<project> <role>` | Resolves the role (core → org → project) and writes the agent to `agents/<org>/<project>/<role>/`: `role.md` (context, rules, instructions), `overlay.yml` (tool approvals and MCP isolation for omp; shell commands run without asking except those in `core/workflow/destructive-commands.yml` and the org's `destructive-commands.yml`; your own omp settings, such as a global bash prompt, still apply), `agent.yml` (launch command and model) |
 | `./setup vault find` / `use <path>` / `new <path>` | Uses an existing notes vault, or creates one with the default structure |
 | `./setup delegation on` / `off` / `show` | Lets Main hand work to project agents (adds the delegation extension to every agent launch); `show` lists the checks |
-| `./setup routing show` / `set <role> <provider/model>…` / `limits <short%> <week%>` / `off` | Shows your providers' usage; sets the models per omp model role for usage-based routing (regenerates the agents) |
+| `./setup routing show` / `set <role> <provider/model>…` / `limits <short%> <week%>` / `router workspace\|own [--own <name>…]` / `off` | Shows your providers' usage and the routing (including which router project agents use); sets the models per omp model role for usage-based routing; picks the subagent router (regenerates the agents) |
 | `./setup verify` | Checks everything on disk, including pass references |
 
 ## Three levels of roles
@@ -122,7 +122,7 @@ Off by default: project agents then use your own omp setup. `./setup routing set
 - **Subagents** get their model from a router (`core/adapters/agent/omp/usage-router/`, loaded with `omp -e`): a provider is skipped at 95% of its short window (e.g. 5 hours) or 80% of its weekly window, and among the rest the one whose short window resets soonest goes first, since that quota expires unused otherwise. A provider with several accounts stays in while one of them is under the limits; providers that report no usage are skipped. Change the thresholds with `./setup routing limits`.
 - **The agent's own session** starts on your model for its role and moves down the role's list, in the order you gave: on a provider error such as a usage limit, and before a request once the provider's most-used window has less than `100 − short`% left (omp's `retry.fallbackChains` and usage-aware fallback, written to `overlay.yml`). Your other global fallback chains stay as they are.
 
-If your omp setup already routes subagents with its own extension, keep workspace routing off: both routers would act on every spawn.
+**Your own router:** if an omp extension of yours already routes subagents (its source hooks `before_subagent_spawn`), the wizard and `./setup routing set` detect it. With `routing.router: workspace` (the default, `./setup routing router workspace`) it is switched off for project agents only — your Main session and everything outside agent-workspace keep it — via `disabledExtensions` in each agent's `overlay.yml`, which starts from your own disabled entries so they stay disabled. With `./setup routing router own`, project agents launch without the workspace router and yours picks their subagent models; the fallback chains above still cover the agent's own session. Name routers the scan misses with `./setup routing router workspace --own <name>…` — `--own` replaces the list, so list every router to switch off, the detected ones included. `./setup routing show` prints the current choice.
 
 ## Set up your org repo
 

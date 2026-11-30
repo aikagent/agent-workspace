@@ -11,6 +11,9 @@
  *   ./setup routing show             signed-in providers with their usage, and the workspace routing (off by default)
  *   ./setup routing set <role> <provider/model>...   models for an omp model role, in preference order (turns routing on)
  *   ./setup routing limits <short%> <week%>          percent used at which a provider is skipped (default 95 80)
+ *   ./setup routing router workspace|own [--own <name>…]   which router picks subagent models for project agents;
+ *                                    with workspace, the named own routers (--own, or the detected ones) are switched off
+ *                                    for project agents only; with own, agents launch without the workspace router
  *   ./setup routing off              agents go back to your own omp setup
  *   ./setup delegation on|off|show   Main can hand work to project agents (turns the delegation extension on in every agent launch)
  *   ./setup verify                   check the workspace on disk
@@ -22,7 +25,7 @@ import { spawnRunner, usage, usageLines } from "./src/omp";
 import { delegationChecks, delegationOff, delegationOn, ternLinkCommand } from "./src/delegation";
 import { passChecks } from "./src/pass";
 import { runWizard } from "./src/tui";
-import { findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, routingLimits, routingOff, routingSet, useVault, verify } from "./src/workspace";
+import { findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, routingLimits, routingOff, routingRouter, routingSet, useVault, verify } from "./src/workspace";
 
 const CORE = join(import.meta.dir, "..");
 /** AGENT_WORKSPACE_ROOT points the commands at another workspace (used by tests and smoke runs). */
@@ -47,10 +50,23 @@ async function main(args: string[]): Promise<void> {
       return runWizard({ root: ROOT, core: CORE, callerCwd: CALLER_CWD, home: homedir(), run: spawnRunner });
     case "check":
       return void check();
-    case "routing show":
-      return print({ routing: loadWorkspace(ROOT).routing ?? "off", usage: usageLines(usage(spawnRunner, ROOT) ?? []) });
-    case "routing set":
-      return print(routingSet(ROOT, CORE, need(a, "model role"), args.slice(3)));
+    case "routing show": {
+      const routing = loadWorkspace(ROOT).routing;
+      return print({ routing: routing ? { ...routing, router: routing.router ?? "workspace" } : "off", usage: usageLines(usage(spawnRunner, ROOT) ?? []) });
+    }
+    case "routing set": {
+      const had = loadWorkspace(ROOT).routing?.ownRouters !== undefined;
+      const routing = routingSet(ROOT, CORE, need(a, "model role"), args.slice(3), { run: spawnRunner });
+      print(routing);
+      if (!had && routing.ownRouters?.length && routing.router !== "own")
+        console.log(`switched off for project agents: ${routing.ownRouters.join(", ")} (your own router; ./setup routing router own to use it instead, or ./setup routing router workspace --own <name>… to change the list)`);
+      return;
+    }
+    case "routing router": {
+      const at = args.indexOf("--own");
+      const routing = routingRouter(ROOT, CORE, need(a, "workspace|own"), at === -1 ? undefined : args.slice(at + 1), { run: spawnRunner });
+      return print(routing);
+    }
     case "routing limits":
       return print(routingLimits(ROOT, CORE, Number(need(a, "short%")), Number(need(b, "week%"))));
     case "routing off":
