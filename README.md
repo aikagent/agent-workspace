@@ -12,6 +12,9 @@ Clone this repo, run `./setup`, and get an AI-assisted engineering workflow for 
 
 This repo holds **only structure and the generic workflow**. Your team's data lives in its own private org repo; your personal choices stay on your machine. Nothing is shared back.
 
+<p align="center"><img src="docs/images/agents-board-table.png" alt="The agents board in Tern: agents grouped by project with their subagents and delegations, alerts, provider limits and routing" width="100%"></p>
+<p align="center"><sub>The agents board (sample data): every agent, its subagents and delegations, what needs you, and how much of each provider's limits is left.</sub></p>
+
 **User guide:** https://aikagent.github.io/agent-workspace/ (source: [`docs/index.html`](docs/index.html)).
 
 ## Quick start
@@ -126,6 +129,9 @@ A live screen inside Tern, opened from the palette as **Agents board** (and when
 - **Roles and types:** your roles with their model tier and where they are staffed, every subagent type omp can spawn with its runs in the last 7 days, and a timeline of the last two hours.
 - **Alerts:** an agent waiting for you, a subagent running over 20 minutes, one omp session open in several panes, a provider near or past its skip threshold.
 - **Provider limits:** per provider one meter per window length with the skip threshold and an even-pace mark, and the routing settings. *Save* asks first, then runs `./setup routing limits <short> <week>`; that is the only thing the board can change.
+
+<p><img src="docs/images/agents-board-cards.png" alt="Cards view: one card per agent with its model, question or last message, subagents and delegations" width="49%"> <img src="docs/images/agents-board-roles.png" alt="Roles and types view: roles and where they are staffed, subagent types with 7-day runs, and a two-hour subagent timeline" width="49%"></p>
+<p><sub>Sample data. Cards · Roles and types with the two-hour timeline. The table view is at the top of this README.</sub></p>
 
 **Turning it on.** The wizard's Agents board step (on by default when omp and Tern are found), or `./setup dashboard on`, records the absolute paths of bun, omp and tern in `~/.agent-workspace/dashboard/config.json` (Tern.app's PATH has none of them) and prints `tern plugin link <core>/adapters/terminal/tern/dashboard`, which the wizard offers to run. The workspace root is taken from where the plugin lives. Logs and caches stay in `~/.agent-workspace/dashboard/`, never in the plugin folder (Tern reloads a plugin when a file in its folder changes). `./setup dashboard off` removes the config; the plugin then shows how to turn it back on. A collector (`collect.ts`, run with bun every 5 s while the board is open) reads omp's session files, Tern's pane list, `agents/` and the delegation mailbox; nothing is written outside `~/.agent-workspace/dashboard/`.
 
