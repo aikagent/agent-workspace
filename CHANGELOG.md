@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Agents board
+A live "mission control" tab in Tern for every omp agent on the machine: what each is doing, its subagents and delegations, roles and subagent types, provider limits against the routing thresholds, and the routing limits you can change from the board.
+
+- Turn it on with `./setup dashboard on`, then link the Tern plugin once (the command is printed). `./setup dashboard off|show`, a `./setup verify` check and a wizard step (when Tern is installed) come with it.
+- Click an agent to focus its pane; an agent that is not running starts in a new tab. Palette command "Agents board" reopens it.
+- Logs and caches live in `~/.agent-workspace/dashboard/`.
+
 ## v0.1.0 — 2026-11-27
 
 ### Choose your subagent router (#5)
