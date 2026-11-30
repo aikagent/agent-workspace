@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.2.2 — 2026-11-30
+
+### Docs (#11)
+- User guide brought up to date with v0.1.0–v0.2.1: 14 wizard steps with the new Agents board step, the choice between the workspace router and your own, a new Agents board section with screenshots, destructive commands that ask first, the `routing router` and `dashboard` commands, and the org repo's optional `destructive-commands.yml`. The section dock now fits on smaller screens.
+
+### Repository (#12)
+- `main` is protected: changes land only through a pull request approved by the code owner; force pushes and deletion are blocked.
+
 ## v0.2.1 — 2026-11-30
 
 ### Fixes (#9)
