@@ -1,9 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { Dirent } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { loadChain, mergeChain, type ResolvedRole } from "./roles";
+import { disabledExtensions, pluginExtensionEntries, spawnRunner, type Runner } from "./omp";
 
 export interface Workspace {
   tools?: { agent?: string; terminal?: string; secrets?: string };
@@ -21,9 +22,19 @@ export interface Workspace {
 
 /** short/week: percent used at which a provider is skipped; roles: omp model role → models in preference order. */
 interface Routing {
+  /** Which router picks subagent models for project agents; absent = workspace. */
+  router?: "workspace" | "own";
+  /** The engineer's own router extension module names, switched off for project agents when router is workspace. */
+  ownRouters?: string[];
   short: number;
   week: number;
   roles: Record<string, string[]>;
+}
+
+/** Seams for the omp calls routing makes (config get, plugin list); tests inject fakes so no real home is read. */
+export interface RoutingDeps {
+  run?: Runner;
+  agentDir?: string;
 }
 
 interface ProjectFile {
@@ -191,8 +202,55 @@ export const delegationEnabled = (ws: Workspace): boolean => ws.delegation === "
 /** The omp extension that lets a project agent answer Main's delegations. */
 export const delegationExtension = (core: string): string => join(core, "adapters", "agent", "omp", "delegation", "index.ts");
 
+/** omp's module name for an extension file: the file stem, or the parent folder for index.ts|js. */
+function routerName(file: string): string {
+  const stem = basename(file).replace(/\.(ts|js)$/, "");
+  return stem === "index" ? basename(join(file, "..")) : stem;
+}
+
+/** Names of extension modules whose source hooks before_subagent_spawn (i.e. they route subagents): ambient modules in
+ *  the given extensions folders, plus plugin entry paths (files, or folders expanded to their index.ts|js). */
+export function detectOwnRouters(extensionDirs: string[], pluginEntries: string[] = []): string[] {
+  const files: string[] = [];
+  const indexOf = (dir: string) => ["index.ts", "index.js"].map((f) => join(dir, f)).find(existsSync);
+  for (const dir of extensionDirs) {
+    if (!existsSync(dir)) continue;
+    for (const e of readdirSync(dir)) {
+      const full = join(dir, e);
+      const stat = statSync(full, { throwIfNoEntry: false }); // follows symlinks; undefined for dangling ones
+      if (stat?.isDirectory()) {
+        const index = indexOf(full);
+        if (index) files.push(index);
+      } else if (stat?.isFile() && /^.+\.(ts|js)$/.test(e)) files.push(full);
+    }
+  }
+  for (const entry of pluginEntries) {
+    const stat = statSync(entry, { throwIfNoEntry: false });
+    if (stat?.isDirectory()) {
+      const index = indexOf(entry);
+      if (index) files.push(index);
+    } else if (stat?.isFile()) files.push(entry);
+  }
+  const names = files.filter((f) => readFileSync(f, "utf8").includes("before_subagent_spawn")).map(routerName);
+  return [...new Set(names)].sort();
+}
+
+/** Where the engineer's routers can live: their agent dir's extensions, plus the enabled plugins' extension entries. */
+function routerScan(root: string, deps: RoutingDeps): { dirs: string[]; entries: string[] } {
+  const agentDir = deps.agentDir ?? join(homedir(), ".omp", "agent");
+  return { dirs: [join(agentDir, "extensions")], entries: pluginExtensionEntries(deps.run ?? spawnRunner, root) };
+}
+
+function checkRouting(routing: Routing | undefined): void {
+  if (!routing) return;
+  if (routing.router !== undefined && routing.router !== "workspace" && routing.router !== "own")
+    throw new Error(`routing.router must be workspace or own, got "${String(routing.router)}"`);
+  if (routing.ownRouters !== undefined && (!Array.isArray(routing.ownRouters) || !routing.ownRouters.every((n) => typeof n === "string")))
+    throw new Error("routing.ownRouters must be a list of extension module names");
+}
+
 /** Resolves a role for an org project and writes the generated agent under agents/<org>/<project>/<role>/. */
-export function roleAdd(root: string, core: string, ref: string, roleId: string): ResolvedRole {
+export function roleAdd(root: string, core: string, ref: string, roleId: string, deps: RoutingDeps = {}): ResolvedRole {
   const { org, project } = parseRef(ref);
   checkId("role", roleId);
   const p = readProject(root, org, project);
@@ -228,8 +286,17 @@ export function roleAdd(root: string, core: string, ref: string, roleId: string)
   // Read-only roles deny `write`; omp routes MCP calls through `write xd://…` unless tools.xdev is off.
   // A repo's own .mcp.json is not covered by the org's MCP allow and block lists, so agents never load it.
   const routing = loadWorkspace(root).routing;
+  checkRouting(routing);
+  const cwd = defaultRepoDir(root, org, p);
   const routingFile = join(root, "agents", "routing.json");
   if (routing) writeFileSync(routingFile, JSON.stringify(routing, null, 2));
+  const workspaceRouter = routing !== undefined && routing.router !== "own";
+  // The overlay replaces the engineer's disabledExtensions wholesale, so their entries come first (omp 19.2: arrays replace across layers).
+  const ownRouters = workspaceRouter ? (routing.ownRouters ?? []) : [];
+  const disabled =
+    ownRouters.length === 0
+      ? []
+      : [...new Set([...disabledExtensions(deps.run ?? spawnRunner, cwd), ...ownRouters.map((n) => `extension-module:${n}`)])];
   // The agent's own session: omp's default fallback walks the role's models on any provider error, usage limits
   // included; the usage-aware preflight switches once the most-used window is within the reserve.
   const retry = routing && {
@@ -250,17 +317,17 @@ export function roleAdd(root: string, core: string, ref: string, roleId: string)
     tools: { approval, ...(role.writes ? {} : { xdev: false }) },
     bash: { patterns: destructive.map((match) => ({ match, approval: "prompt" })) },
     mcp: { enableProjectConfig: false },
+    ...(disabled.length ? { disabledExtensions: disabled } : {}),
     ...(retry ? { retry } : {}),
   });
 
-  const cwd = defaultRepoDir(root, org, p);
   const tier = role.model?.tier;
   const model = tier ? (loadWorkspace(root).models?.[tier] ?? OMP_TIER_ROLE[tier]) : undefined;
   if (tier && model === undefined) throw new Error(`role ${role.id}: model tier "${tier}" is not default, task or review; set models.${tier} in workspace.yml`);
   const omp = [
-    ...(routing ? [`AGENT_WORKSPACE_ROUTING=${shq(routingFile)}`] : []),
+    ...(workspaceRouter ? [`AGENT_WORKSPACE_ROUTING=${shq(routingFile)}`] : []),
     `omp --cwd ${shq(cwd)} --append-system-prompt ${shq(join(dir, "role.md"))} --config ${shq(join(dir, "overlay.yml"))}`,
-    ...(routing ? [`-e ${shq(join(core, "adapters", "agent", "omp", "usage-router", "index.ts"))}`] : []),
+    ...(workspaceRouter ? [`-e ${shq(join(core, "adapters", "agent", "omp", "usage-router", "index.ts"))}`] : []),
     ...(delegationEnabled(loadWorkspace(root)) ? [`-e ${shq(delegationExtension(core))}`] : []),
     ...(model ? [`--model ${shq(model)}`] : []),
   ].join(" ");
@@ -291,7 +358,7 @@ const DEFAULT_LIMITS = { short: 95, week: 80 };
 const MODEL = /^[A-Za-z0-9][\w.-]*\/\S+$/;
 
 /** Records the routing (or removes it) and regenerates every agent so launch commands and overlays follow it. */
-function applyRouting(root: string, core: string, routing: Routing | undefined): void {
+function applyRouting(root: string, core: string, routing: Routing | undefined, deps: RoutingDeps = {}): void {
   const ws = loadWorkspace(root);
   if (routing) ws.routing = routing;
   else {
@@ -299,43 +366,60 @@ function applyRouting(root: string, core: string, routing: Routing | undefined):
     rmSync(join(root, "agents", "routing.json"), { force: true });
   }
   saveWorkspace(root, ws);
-  for (const p of ws.projects) for (const r of p.roles) roleAdd(root, core, `${p.org}/${p.id}`, r);
+  for (const p of ws.projects) for (const r of p.roles) roleAdd(root, core, `${p.org}/${p.id}`, r, deps);
 }
 
 /** Sets the models, in preference order, for one omp model role (e.g. default, task, slow, smol). Turns routing on. */
-export function routingSet(root: string, core: string, role: string, models: string[]): Routing {
+export function routingSet(root: string, core: string, role: string, models: string[], deps: RoutingDeps = {}): Routing {
   checkId("role", role);
   if (models.length === 0) throw new Error(`routing ${role}: list at least one model`);
   for (const m of models) if (!MODEL.test(m)) throw new Error(`model "${m}" must be <provider>/<model>`);
   const current = loadWorkspace(root).routing ?? { ...DEFAULT_LIMITS, roles: {} };
-  const routing = { ...current, roles: { ...current.roles, [role]: models } };
-  applyRouting(root, core, routing);
+  checkRouting(current);
+  // First routing on this workspace: note the engineer's own routers so project agents switch them off (router: workspace).
+  const scan = current.ownRouters === undefined ? routerScan(root, deps) : { dirs: [], entries: [] };
+  const detected = detectOwnRouters(scan.dirs, scan.entries);
+  const ownRouters = current.ownRouters ?? (detected.length ? detected : undefined);
+  const routing = { ...current, roles: { ...current.roles, [role]: models }, ...(ownRouters ? { ownRouters } : {}) };
+  applyRouting(root, core, routing, deps);
+  return routing;
+}
+
+/** Picks which router chooses subagent models for project agents: the workspace's, or the engineer's own. */
+export function routingRouter(root: string, core: string, router: string, own: string[] | undefined, deps: RoutingDeps = {}): Routing {
+  if (router !== "workspace" && router !== "own") throw new Error(`router must be workspace or own, got "${router}"`);
+  const current = loadWorkspace(root).routing;
+  if (!current) throw new Error("routing is off; start with ./setup routing set <role> <model> …");
+  checkRouting(current);
+  for (const n of own ?? []) checkName("router", n);
+  const routing = { ...current, router, ...(own?.length ? { ownRouters: own } : {}) };
+  applyRouting(root, core, routing, deps);
   return routing;
 }
 
 /** Sets the percent used at which a provider is skipped, for short (under a day) and weekly windows. */
-export function routingLimits(root: string, core: string, short: number, week: number): Routing {
+export function routingLimits(root: string, core: string, short: number, week: number, deps: RoutingDeps = {}): Routing {
   for (const v of [short, week]) {
     if (!Number.isInteger(v) || v < 1 || v > 100) throw new Error(`limits must be whole percentages between 1 and 100, got ${v}`);
   }
   const current = loadWorkspace(root).routing;
   if (!current) throw new Error("routing is off; start with ./setup routing set <role> <model> …");
   const routing = { ...current, short, week };
-  applyRouting(root, core, routing);
+  applyRouting(root, core, routing, deps);
   return routing;
 }
 
 /** Turns routing off: agents go back to the engineer's own omp setup. */
-export function routingOff(root: string, core: string): void {
-  applyRouting(root, core, undefined);
+export function routingOff(root: string, core: string, deps: RoutingDeps = {}): void {
+  applyRouting(root, core, undefined, deps);
 }
 
 /** Stops routing one model role; routing turns off when no role is left. */
-export function routingClear(root: string, core: string, role: string): void {
+export function routingClear(root: string, core: string, role: string, deps: RoutingDeps = {}): void {
   const current = loadWorkspace(root).routing;
   if (!current?.roles[role]) return;
   const { [role]: _cleared, ...roles } = current.roles;
-  applyRouting(root, core, Object.keys(roles).length ? { ...current, roles } : undefined);
+  applyRouting(root, core, Object.keys(roles).length ? { ...current, roles } : undefined, deps);
 }
 
 const NOTE_KINDS: Record<string, string> = {
@@ -457,6 +541,31 @@ export function verify(root: string): Check[] {
     checks.push({ check: `project ${p.org}/${p.id} present`, ok: existsSync(repoDir), detail: repoDir });
     for (const r of p.roles) {
       checks.push({ check: `agent ${p.org}/${p.id}/${r} generated`, ok: existsSync(join(root, "agents", p.org, p.id, r, "agent.yml")) });
+    }
+  }
+  const routing = ws.routing;
+  if (routing && routing.router !== "own") {
+    for (const name of routing.ownRouters ?? []) {
+      for (const p of ws.projects) {
+        for (const r of p.roles) {
+          const overlayFile = join(root, "agents", p.org, p.id, r, "overlay.yml");
+          if (!existsSync(overlayFile)) continue;
+          const disabled = (yaml(overlayFile) as { disabledExtensions?: string[] }).disabledExtensions ?? [];
+          checks.push({ check: `agent ${p.org}/${p.id}/${r} switches off ${name}`, ok: disabled.includes(`extension-module:${name}`) });
+        }
+      }
+    }
+  }
+  if (routing?.router === "own") {
+    for (const p of ws.projects) {
+      for (const r of p.roles) {
+        const agentFile = join(root, "agents", p.org, p.id, r, "agent.yml");
+        if (!existsSync(agentFile)) continue;
+        const launch = (yaml(agentFile) as { launch?: { omp?: string } }).launch?.omp ?? "";
+        // The exact markers roleAdd writes for the workspace router, not any "usage-router" substring (a project folder can be named that).
+        const hasRouter = launch.includes("AGENT_WORKSPACE_ROUTING=") || launch.includes("adapters/agent/omp/usage-router/index.ts");
+        checks.push({ check: `agent ${p.org}/${p.id}/${r} launch has no workspace router`, ok: !hasRouter });
+      }
     }
   }
   if (ws.notes?.kind === "vault" && ws.notes.path) {

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, routingClear, routingLimits, routingOff, routingSet, saveContext, useVault, verify } from "../src/workspace";
+import { detectOwnRouters, findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, routingClear, routingLimits, routingOff, routingRouter, routingSet, saveContext, saveWorkspace, useVault, verify } from "../src/workspace";
+import type { Runner } from "../src/omp";
 
 const CORE = join(import.meta.dir, "..", "..");
 const git = (cwd: string, ...args: string[]) =>
@@ -347,28 +348,33 @@ describe("saveContext", () => {
 });
 
 describe("routing", () => {
-  type Overlay = { retry?: { usageAwareFallback: boolean; usageReservePct: number; fallbackChains: Record<string, string[]> } };
+  type Overlay = { retry?: { usageAwareFallback: boolean; usageReservePct: number; fallbackChains: Record<string, string[]> }; disabledExtensions?: string[] };
   const agentDir = () => join(root, "agents", "acme", "example", "support");
+  const launch = (role = "support") => readYaml<Agent>(join(root, "agents", "acme", "example", role, "agent.yml")).launch.omp;
+  const overlay = (role = "support") => readYaml<Overlay>(join(root, "agents", "acme", "example", role, "overlay.yml"));
+  /** No real omp and no real home: detection finds nothing and `omp config get` fails. */
+  const noOmp: Runner = () => ({ status: 1, stdout: "" });
+  const deps = () => ({ run: noOmp, agentDir: join(tmp, "no-omp") });
 
   test("turning routing on regenerates existing agents with the router and limit fallback", () => {
     orgAdd(root, orgRepo("acme"), CORE);
     projectAdd(root, "acme/example");
     roleAdd(root, CORE, "acme/example", "support");
-    routingSet(root, CORE, "task", ["a/one", "b/two"]);
-    const overlay = readYaml<Overlay>(join(agentDir(), "overlay.yml"));
-    expect(overlay.retry).toEqual({
+    routingSet(root, CORE, "task", ["a/one", "b/two"], deps());
+    const o = overlay();
+    expect(o.retry).toEqual({
       usageAwareFallback: true,
       usageReservePolicy: "auto",
       usageReservePct: 5,
       fallbackChains: { task: ["a/one", "b/two"] },
     } as Overlay["retry"]);
-    const launch = readYaml<Agent>(join(agentDir(), "agent.yml")).launch.omp;
-    expect(launch).toStartWith(`AGENT_WORKSPACE_ROUTING='${join(root, "agents", "routing.json")}' omp `);
-    expect(launch).toContain(`-e '${join(CORE, "adapters", "agent", "omp", "usage-router", "index.ts")}'`);
+    expect(o.disabledExtensions).toBeUndefined();
+    expect(launch()).toStartWith(`AGENT_WORKSPACE_ROUTING='${join(root, "agents", "routing.json")}' omp `);
+    expect(launch()).toContain(`-e '${join(CORE, "adapters", "agent", "omp", "usage-router", "index.ts")}'`);
     expect(readYaml<unknown>(join(root, "agents", "routing.json"))).toEqual({ short: 95, week: 80, roles: { task: ["a/one", "b/two"] } });
 
-    routingLimits(root, CORE, 90, 70);
-    expect(readYaml<Overlay>(join(agentDir(), "overlay.yml")).retry?.usageReservePct).toBe(10);
+    routingLimits(root, CORE, 90, 70, deps());
+    expect(overlay().retry?.usageReservePct).toBe(10);
     expect(readYaml<{ week: number }>(join(root, "agents", "routing.json")).week).toBe(70);
   });
 
@@ -377,28 +383,140 @@ describe("routing", () => {
     projectAdd(root, "acme/example");
     roleAdd(root, CORE, "acme/example", "support");
     const plain = readFileSync(join(agentDir(), "agent.yml"), "utf8");
-    routingSet(root, CORE, "task", ["a/one"]);
-    routingOff(root, CORE);
+    routingSet(root, CORE, "task", ["a/one"], deps());
+    routingOff(root, CORE, deps());
     expect(readFileSync(join(agentDir(), "agent.yml"), "utf8")).toBe(plain);
-    expect(readYaml<Overlay>(join(agentDir(), "overlay.yml")).retry).toBeUndefined();
+    expect(overlay().retry).toBeUndefined();
     expect(loadWorkspace(root).routing).toBeUndefined();
   });
 
   test("clearing one role keeps the others; clearing the last one turns routing off", () => {
-    routingSet(root, CORE, "task", ["a/one"]);
-    routingSet(root, CORE, "smol", ["a/small"]);
-    routingClear(root, CORE, "task");
+    routingSet(root, CORE, "task", ["a/one"], deps());
+    routingSet(root, CORE, "smol", ["a/small"], deps());
+    routingClear(root, CORE, "task", deps());
     expect(loadWorkspace(root).routing?.roles).toEqual({ smol: ["a/small"] });
-    routingClear(root, CORE, "smol");
+    routingClear(root, CORE, "smol", deps());
     expect(loadWorkspace(root).routing).toBeUndefined();
-    routingClear(root, CORE, "smol");
+    routingClear(root, CORE, "smol", deps());
     expect(loadWorkspace(root).routing).toBeUndefined();
   });
 
   test("models must be provider/model and limits whole percentages", () => {
-    expect(() => routingSet(root, CORE, "task", ["sonnet"])).toThrow('model "sonnet" must be <provider>/<model>');
-    expect(() => routingSet(root, CORE, "task", [])).toThrow("at least one model");
-    expect(() => routingSet(root, CORE, "Task", ["a/one"])).toThrow('role "Task"');
-    expect(() => routingLimits(root, CORE, 0, 80)).toThrow("between 1 and 100");
+    expect(() => routingSet(root, CORE, "task", ["sonnet"], deps())).toThrow('model "sonnet" must be <provider>/<model>');
+    expect(() => routingSet(root, CORE, "task", [], deps())).toThrow("at least one model");
+    expect(() => routingSet(root, CORE, "Task", ["a/one"], deps())).toThrow('role "Task"');
+    expect(() => routingLimits(root, CORE, 0, 80, deps())).toThrow("between 1 and 100");
+  });
+
+  test("router workspace switches the engineer's own router off for project agents only", () => {
+    orgAdd(root, orgRepo("acme"), CORE);
+    projectAdd(root, "acme/example");
+    roleAdd(root, CORE, "acme/example", "support");
+    routingSet(root, CORE, "task", ["a/one"], deps());
+    routingRouter(root, CORE, "workspace", ["usage-router"], deps());
+    expect(overlay().disabledExtensions).toEqual(["extension-module:usage-router"]);
+    expect(launch()).toContain(`-e '${join(CORE, "adapters", "agent", "omp", "usage-router", "index.ts")}'`);
+    expect(launch()).toStartWith("AGENT_WORKSPACE_ROUTING=");
+  });
+
+  test("the engineer's existing disabled extensions are copied into the overlay before the router names, without duplicates", () => {
+    orgAdd(root, orgRepo("acme"), CORE);
+    projectAdd(root, "acme/example");
+    roleAdd(root, CORE, "acme/example", "support");
+    const run: Runner = (_cmd, args) =>
+      args[0] === "config" ? { status: 0, stdout: "- extension-module:other\n- extension-module:usage-router\n" } : { status: 1, stdout: "" };
+    const d = { run, agentDir: join(tmp, "no-omp") };
+    routingSet(root, CORE, "task", ["a/one"], d);
+    routingRouter(root, CORE, "workspace", ["usage-router"], d);
+    expect(overlay().disabledExtensions).toEqual(["extension-module:other", "extension-module:usage-router"]);
+  });
+
+  test("router own drops the workspace router from the launch but keeps the fallback chains", () => {
+    orgAdd(root, orgRepo("acme"), CORE);
+    projectAdd(root, "acme/example");
+    roleAdd(root, CORE, "acme/example", "support");
+    routingSet(root, CORE, "task", ["a/one"], deps());
+    routingRouter(root, CORE, "own", ["usage-router"], deps());
+    expect(launch()).not.toContain("usage-router");
+    expect(launch()).not.toContain("AGENT_WORKSPACE_ROUTING");
+    expect(overlay().disabledExtensions).toBeUndefined();
+    expect(overlay().retry?.fallbackChains).toEqual({ task: ["a/one"] });
+  });
+
+  test("detectOwnRouters finds ambient modules and plugin entries hooking before_subagent_spawn, named like omp", () => {
+    const ambient = join(tmp, "agent", "extensions");
+    mkdirSync(join(ambient, "my-router"), { recursive: true });
+    writeFileSync(join(ambient, "my-router", "index.ts"), "export default { before_subagent_spawn() {} }");
+    writeFileSync(join(ambient, "single.js"), "// hooks before_subagent_spawn");
+    writeFileSync(join(ambient, "plain.ts"), "export default {}");
+    // Plugin entries from the manifest: a file and a folder (expanded to its index).
+    mkdirSync(join(tmp, "plugin", "folder-router"), { recursive: true });
+    const pluginFile = join(tmp, "plugin", "plug-router.ts");
+    writeFileSync(pluginFile, "on('before_subagent_spawn', pick)");
+    writeFileSync(join(tmp, "plugin", "folder-router", "index.js"), "// before_subagent_spawn");
+    expect(detectOwnRouters([ambient], [pluginFile, join(tmp, "plugin", "folder-router")])).toEqual(["folder-router", "my-router", "plug-router", "single"]);
+    expect(detectOwnRouters([join(tmp, "missing")])).toEqual([]);
+  });
+
+  test("detectOwnRouters follows symlinked extension folders and skips dangling entries", () => {
+    const real = join(tmp, "real-router");
+    mkdirSync(real, { recursive: true });
+    writeFileSync(join(real, "index.ts"), "// before_subagent_spawn");
+    const ambient = join(tmp, "agent", "extensions");
+    mkdirSync(ambient, { recursive: true });
+    symlinkSync(real, join(ambient, "linked-router"));
+    symlinkSync(join(tmp, "gone"), join(ambient, "dangling.ts"));
+    symlinkSync(join(tmp, "gone-dir"), join(ambient, "dangling-dir"));
+    expect(detectOwnRouters([ambient])).toEqual(["linked-router"]);
+  });
+
+  test("routing set records the detected own routers when ownRouters is unset, and keeps them after", () => {
+    const ambient = join(tmp, "agent", "extensions");
+    mkdirSync(ambient, { recursive: true });
+    writeFileSync(join(ambient, "my-router.ts"), "// before_subagent_spawn");
+    const d = { run: noOmp, agentDir: join(tmp, "agent") };
+    expect(routingSet(root, CORE, "task", ["a/one"], d).ownRouters).toEqual(["my-router"]);
+    expect(routingSet(root, CORE, "smol", ["a/small"], d).ownRouters).toEqual(["my-router"]);
+    expect(loadWorkspace(root).routing?.ownRouters).toEqual(["my-router"]);
+  });
+
+  test("a bad router value and a non-list ownRouters are refused", () => {
+    orgAdd(root, orgRepo("acme"), CORE);
+    projectAdd(root, "acme/example");
+    roleAdd(root, CORE, "acme/example", "support");
+    routingSet(root, CORE, "task", ["a/one"], deps());
+    expect(() => routingRouter(root, CORE, "sometimes", undefined, deps())).toThrow('router must be workspace or own, got "sometimes"');
+    const ws = loadWorkspace(root);
+    (ws.routing as { ownRouters: unknown }).ownRouters = "usage-router";
+    saveWorkspace(root, ws);
+    expect(() => routingRouter(root, CORE, "workspace", undefined, deps())).toThrow("ownRouters must be a list");
+    expect(() => roleAdd(root, CORE, "acme/example", "support", deps())).toThrow("ownRouters must be a list");
+  });
+
+  test("switching the router regenerates every agent", () => {
+    orgAdd(root, orgRepo("acme"), CORE);
+    projectAdd(root, "acme/example");
+    roleAdd(root, CORE, "acme/example", "support");
+    roleAdd(root, CORE, "acme/example", "dev");
+    routingSet(root, CORE, "task", ["a/one"], deps());
+    routingRouter(root, CORE, "own", undefined, deps());
+    expect(launch("support")).not.toContain("usage-router");
+    expect(launch("dev")).not.toContain("usage-router");
+    routingRouter(root, CORE, "workspace", undefined, deps());
+    expect(launch("support")).toContain("usage-router");
+    expect(launch("dev")).toContain("usage-router");
+  });
+
+  test("verify's router-own check matches the workspace router, not a project path mentioning usage-router", () => {
+    orgAdd(root, orgRepo("acme", { "projects/usage-router/project.yml": "id: usage-router\nname: usage-router\nrepos:\n  - { name: app }\n" }), CORE);
+    projectAdd(root, "acme/usage-router");
+    roleAdd(root, CORE, "acme/usage-router", "support");
+    routingSet(root, CORE, "task", ["a/one"], deps());
+    routingRouter(root, CORE, "own", undefined, deps());
+    const agentFile = join(root, "agents", "acme", "usage-router", "support", "agent.yml");
+    expect(readYaml<Agent>(agentFile).launch.omp).toContain("projects/acme/usage-router"); // the project folder, not the router
+    const checks = verify(root).filter((c) => c.check.includes("workspace router"));
+    expect(checks.length).toBeGreaterThan(0);
+    expect(checks.every((c) => c.ok)).toBe(true);
   });
 });

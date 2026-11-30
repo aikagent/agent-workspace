@@ -1,13 +1,13 @@
 # How a generated agent (agents/<org>/<project>/<role>/) runs on omp.
 id: omp
 slot: agent
-launch: agent.yml → launch.omp   # absolute paths: --cwd <repo> --append-system-prompt role.md --config overlay.yml --model <tier>; with routing on also AGENT_WORKSPACE_ROUTING=<agents/routing.json> and -e usage-router/index.ts; with delegation on (workspace.yml `delegation: on`) also -e delegation/index.ts
+launch: agent.yml → launch.omp   # absolute paths: --cwd <repo> --append-system-prompt role.md --config overlay.yml --model <tier>; with routing on and routing.router workspace (the default) also AGENT_WORKSPACE_ROUTING=<agents/routing.json> and -e usage-router/index.ts (omitted when routing.router is own); with delegation on (workspace.yml `delegation: on`) also -e delegation/index.ts
 tiers:                           # role model tier → omp model role, unless workspace.yml models sets the tier
   default: "@default"
   task: "@task"
   review: "@slow"
 generated:                       # what ./setup role add writes for omp
-  overlay.yml: tools.approval — deny for denied tools (and edit, write, ast_edit for read-only roles), prompt for prompted tools; bash.patterns — prompt for each command in core/workflow/destructive-commands.yml plus the org's destructive-commands.yml, every other shell command runs freely; tools.xdev false for read-only roles; mcp.enableProjectConfig false (the repo's own MCP config is never loaded); with routing on, retry (usage-aware fallback with reserve 100 − short, fallbackChains = routing roles; other global chains kept)
+  overlay.yml: tools.approval — deny for denied tools (and edit, write, ast_edit for read-only roles), prompt for prompted tools; bash.patterns — prompt for each command in core/workflow/destructive-commands.yml plus the org's destructive-commands.yml, every other shell command runs freely; tools.xdev false for read-only roles; mcp.enableProjectConfig false (the repo's own MCP config is never loaded); with routing on, retry (usage-aware fallback with reserve 100 − short, fallbackChains = routing roles; other global chains kept); with routing on, routing.router workspace and routing.ownRouters non-empty, disabledExtensions — the engineer's effective list (omp config get) plus extension-module:<each own router>, so the engineer's own subagent router stays off for project agents only
   routing.json: workspace.yml routing, read by usage-router/index.ts for subagent spawns
   role.md: project context, must-not rules, read-only paths, allowed MCP servers, role instructions (instruction only)
 draft.yml: "settings overlay for the wizard's drafting call: read-only (no shell, writes, memory or skills), run with --approval-mode always-ask so MCP calls are refused too"

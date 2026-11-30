@@ -48,6 +48,36 @@ export function usageLines(reports: { provider: string; limits: ShownLimit[] }[]
   );
 }
 
+/** The engineer's effective disabledExtensions (profiles resolved), from `omp config get`; empty when omp fails. */
+export function disabledExtensions(run: Runner, cwd: string): string[] {
+  const r = run("omp", ["config", "get", "disabledExtensions"], { cwd });
+  if (r.status !== 0) return [];
+  try {
+    const list: unknown = Bun.YAML.parse(r.stdout);
+    return Array.isArray(list) ? list.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Extension entry paths (files or folders) of the engineer's enabled npm plugins, from `omp plugin list --json`. */
+export function pluginExtensionEntries(run: Runner, cwd: string): string[] {
+  const r = run("omp", ["plugin", "list", "--json"], { cwd, timeoutMs: 30_000 });
+  if (r.status !== 0) return [];
+  try {
+    const out = JSON.parse(r.stdout) as { npm?: { path?: string; enabled?: boolean; manifest?: { extensions?: string | string[] } }[] };
+    return (out.npm ?? []).flatMap((p) => {
+      if (!p.enabled || typeof p.path !== "string") return [];
+      const path = p.path;
+      const ext = p.manifest?.extensions;
+      const list = typeof ext === "string" ? [ext] : Array.isArray(ext) ? ext : [];
+      return list.filter((e) => typeof e === "string").map((e) => join(path, e));
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** True when the engineer's omp already routes models: global fallback chains, or a router extension. */
 export function hasOwnRouting(run: Runner, cwd: string, agentDir: string): boolean {
   const chains = run("omp", ["config", "list"], { cwd }).stdout.match(/retry\.fallbackChains = (\{.*\})/)?.[1];
