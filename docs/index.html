@@ -190,7 +190,7 @@ code{font:500 12.5px/1.4 var(--mono);padding:1px 6px;border-radius:6px;backgroun
 .dock{position:fixed;z-index:60;left:50%;bottom:14px;translate:-50% 0;display:flex;align-items:center;gap:4px;max-width:calc(100vw - 20px);padding:6px;border-radius:20px;background:rgba(37,46,42,.95);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 20px 44px -18px rgba(37,46,42,.75),inset 0 0 0 1px rgba(246,246,238,.1)}
 .anim .dock{animation:dock-in .9s var(--spring) 1s both}
 @keyframes dock-in{from{translate:-50% 140%;opacity:0}}
-.dock a{display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:14px;color:var(--on-dark-2);text-decoration:none;font:500 14px/1 var(--text);white-space:nowrap;transition:background-color .3s,color .3s}
+.dock a{display:flex;align-items:center;gap:7px;height:40px;padding:0 9px;border-radius:14px;color:var(--on-dark-2);text-decoration:none;font:500 14px/1 var(--text);white-space:nowrap;transition:background-color .3s,color .3s}
 .dock a svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:translate .35s var(--spring)}
 .dock a:hover{background:rgba(246,246,238,.08);color:var(--on-dark)}
 .dock a:hover svg{translate:0 -2px}
@@ -204,7 +204,7 @@ footer.foot{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:s
 footer .logo{width:84px}
 footer .fnote{max-width:80ch;display:grid;gap:6px}
 
-@media (max-width:1100px){.hero-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1100px){.hero-grid{grid-template-columns:minmax(0,1fr)}.dock a span{display:none}.dock a{padding:0 11px}}
 @media (max-width:1040px){
   .row{grid-template-columns:minmax(0,1fr) auto}.row .row-api{grid-column:1/-1;grid-row:2}
   .dk-grid,.cols,.ahead{grid-template-columns:minmax(0,1fr)}
@@ -214,8 +214,6 @@ footer .fnote{max-width:80ch;display:grid;gap:6px}
   .facts{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
   .chainrow{grid-template-columns:minmax(0,1fr)}
   .brand-sub{display:none}
-  .dock a span{display:none}
-  .dock a{padding:0 11px}
   .story div{grid-template-columns:minmax(0,1fr);gap:4px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -231,6 +229,10 @@ pre.term{margin-top:14px;padding:14px 16px;border-radius:16px;background:var(--f
 .row-api{display:block}
 pre.term .c{color:var(--on-dark-3)}
 .dark pre.term{background:rgba(246,246,238,.06)}
+.shot{display:block;width:100%;height:auto;margin-top:14px;border-radius:16px;border:1px solid var(--line);box-shadow:0 36px 70px -46px rgba(37,57,50,.5)}
+.shots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.shots figure{margin:0}
+@media (max-width:760px){.shots{grid-template-columns:minmax(0,1fr)}}
+.cap{margin-top:8px;font-size:13px;color:var(--ink-3)}
 </style>
 <div class="page" id="top">
 <div class="wrap">
@@ -245,7 +247,7 @@ pre.term .c{color:var(--on-dark-3)}
         <h1><span class="w"><span style="--wi:0">Clone.</span></span> <span class="w"><span style="--wi:1">Set up.</span></span> <span class="w"><span style="--wi:2">Work.</span></span></h1>
         <p class="lead">agent-workspace turns the projects you work on into a workspace of AI agents: one agent per project and role, each with your team's rules, the project's context and only the tools its role allows. A terminal wizard sets everything up.</p>
         <dl class="facts">
-          <div style="--i:0;--fc:var(--green)"><dt><span class="lamp on"></span>Wizard steps</dt><dd>13</dd></div>
+          <div style="--i:0;--fc:var(--green)"><dt><span class="lamp on"></span>Wizard steps</dt><dd>14</dd></div>
           <div style="--i:1;--fc:var(--forest-mid)"><dt><span class="lamp fm"></span>Core roles</dt><dd>4</dd></div>
           <div style="--i:2;--fc:var(--amber)"><dt><span class="lamp am"></span>Role levels</dt><dd>3</dd></div>
           <div style="--i:3;--fc:var(--green)"><dt><span class="lamp on"></span>Secrets copied</dt><dd>0</dd></div>
@@ -277,7 +279,7 @@ cd agent-workspace
 
   <section class="area enter" id="s3">
     <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg>The wizard</span><h2>What ./setup walks you through</h2><p class="alead">One question at a time, with a default for each. Most steps write through the same <code>./setup</code> commands you can run by hand. Anything written outside this folder (your omp MCP config, pass entries, the Tern plugin link) happens only after your yes.</p></div>
-      <div class="astats"><div><b>13</b><span><span class="lamp on"></span>steps</span></div><div><b>1</b><span><span class="lamp fm"></span>yes per outside write</span></div></div></div>
+      <div class="astats"><div><b>14</b><span><span class="lamp on"></span>steps</span></div><div><b>1</b><span><span class="lamp fm"></span>yes per outside write</span></div></div></div>
     <div class="board"><div class="board-head"><span class="board-title">Wizard steps, in order</span><span class="board-status"><span class="lamp on"></span>progress saved after each</span></div>
       <div class="rows"><div class="grp">Your machine</div>
         <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M4 17l6-6-6-6M12 19h8"/></svg></span><div><div class="row-name">1 · Tools</div><div class="row-sub">git, omp, tern, pass</div></div></div><div class="row-api">Checks what is installed, asks which agent you use (omp recommended), offers to install omp, warns if pass is missing or not initialised.</div><div class="row-meta"><span class="chip c-done">every run</span></div></div>
@@ -290,12 +292,13 @@ cd agent-workspace
         <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5"/></svg></span><div><div class="row-name">7 · Project context</div><div class="row-sub">omp drafts, you approve</div></div></div><div class="row-api">omp reads each repo headless and read-only and drafts <code>context.md</code>. An existing org file is shown and kept unless you choose to replace it. Commit the change to the org repo through its review.</div><div class="row-meta"><span class="chip c-prog">optional</span></div></div>
         <div class="grp">Your agent setup</div>
         <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M9 7V3M15 7V3M7 7h10v5a5 5 0 0 1-10 0zM12 17v4"/></svg></span><div><div class="row-name">8 · MCP servers</div><div class="row-sub">from your other agents</div></div></div><div class="row-api">Finds servers in Claude Code, Cursor, Gemini, Windsurf, VS Code, OpenCode and Codex configs, converts them to omp's format with secret references, and stores the secrets with pass.</div><div class="row-meta"><span class="chip c-prog">optional</span></div></div>
-        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M4 18c4 0 4-12 8-12s4 12 8 12"/></svg></span><div><div class="row-name">9 · Model routing</div><div class="row-sub">by provider usage</div></div></div><div class="row-api">Shows your providers' usage. Keeps your own setup if omp already routes; otherwise proposes an ordered model list per role.</div><div class="row-meta"><span class="chip c-prog">optional</span></div></div>
+        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M4 18c4 0 4-12 8-12s4 12 8 12"/></svg></span><div><div class="row-name">9 · Model routing</div><div class="row-sub">by provider usage</div></div></div><div class="row-api">Shows your providers' usage and proposes an ordered model list per role. If an omp extension of yours already routes subagents, it asks which router project agents use: the workspace's (yours is switched off for project agents only) or yours.</div><div class="row-meta"><span class="chip c-prog">optional</span></div></div>
         <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg></span><div><div class="row-name">10 · Delegation</div><div class="row-sub">Main → project agents</div></div></div><div class="row-api">Turns on delegation (default on when omp and Tern are found): every agent's launch command gets the delegation extension, then it shows <code>tern plugin link</code> and runs it after your yes. Projects imported or added later are covered automatically.</div><div class="row-meta"><span class="chip c-rev">./setup delegation on</span></div></div>
-        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/></svg></span><div><div class="row-name">11 · Notes vault</div><div class="row-sub">Obsidian or plain folders</div></div></div><div class="row-api">Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded.</div><div class="row-meta"><span class="chip c-prog">optional</span></div></div>
+        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6M15 13h2"/></svg></span><div><div class="row-name">11 · Agents board</div><div class="row-sub">mission control in Tern</div></div></div><div class="row-api">Turns on the agents board (default on when omp and Tern are found): records the paths of bun, omp and tern in <code>~/.agent-workspace/dashboard/</code>, then shows <code>tern plugin link</code> and runs it after your yes.</div><div class="row-meta"><span class="chip c-rev">./setup dashboard on</span></div></div>
+        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM9 9h6M9 13h6"/></svg></span><div><div class="row-name">12 · Notes vault</div><div class="row-sub">Obsidian or plain folders</div></div></div><div class="row-api">Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded.</div><div class="row-meta"><span class="chip c-prog">optional</span></div></div>
         <div class="grp">Finish</div>
-        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg></span><div><div class="row-name">12 · Verify</div><div class="row-sub">✓ / ✗ list</div></div></div><div class="row-api">Checks tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), org words in this repo and every pass reference. A ✗ offers to go back to that step.</div><div class="row-meta"><span class="chip c-done">./setup verify</span></div></div>
-        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg></span><div><div class="row-name">13 · Finish</div><div class="row-sub">Main session</div></div></div><div class="row-api">Lists your agents with their launch commands, then offers to start the Main session: <code>omp</code> in the workspace folder.</div><div class="row-meta"><span class="chip c-done">done</span></div></div>
+        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></svg></span><div><div class="row-name">13 · Verify</div><div class="row-sub">✓ / ✗ list</div></div></div><div class="row-api">Checks tools, orgs, projects, agents, vault folders, routing (your own router switched off where it should be), delegation and the agents board (Tern plugins, recorded paths, launch commands), org words in this repo and every pass reference. A ✗ offers to go back to that step.</div><div class="row-meta"><span class="chip c-done">./setup verify</span></div></div>
+        <div class="row"><div class="row-id"><span class="tile"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg></span><div><div class="row-name">14 · Finish</div><div class="row-sub">Main session</div></div></div><div class="row-api">Lists your agents with their launch commands, then offers to start the Main session: <code>omp</code> in the workspace folder.</div><div class="row-meta"><span class="chip c-done">done</span></div></div>
       </div></div>
   </section>
 
@@ -337,7 +340,7 @@ cd agent-workspace
       </div>
       <div class="board-foot"><span>Set <code>models:</code> in <code>workspace.yml</code> to pick other models per tier.</span></div></div>
     <div class="dnote"><b>What the generated agent enforces on omp</b><ul>
-      <li><span><code>overlay.yml</code>: denied and prompted tools; read-only roles also deny edit, write and ast_edit.</span></li>
+      <li><span><code>overlay.yml</code>: denied and prompted tools; read-only roles also deny edit, write and ast_edit. Shell commands run without asking, except destructive ones (deleting, force-pushing, rewriting history, committing…), which ask first. The list is <code>core/workflow/destructive-commands.yml</code> plus your org's own.</span></li>
       <li><span>The repo's own MCP config (<code>.mcp.json</code> and the like) is never loaded; agents get only your user-level servers.</span></li>
       <li><span><code>role.md</code>: org rules, code hosts, project context, must-not rules and read-only paths, as instructions.</span></li>
       <li><span>On other agents, everything is instructions: open the agent in its <code>cwd</code> and give it <code>role.md</code>.</span></li>
@@ -359,7 +362,7 @@ cd agent-workspace
     <div class="cols">
       <div class="col"><div class="colh"><h3><span class="lamp on"></span>Subagents</h3></div><div class="cards"><div class="card"><div class="cbody">A router skips a provider at 95% of its short window (e.g. 5 hours) or 80% of its weekly window; among the rest, the soonest short-window reset goes first. Change the thresholds with <code>./setup routing limits</code>.</div></div></div></div>
       <div class="col"><div class="colh"><h3><span class="lamp fm"></span>The agent's own session</h3></div><div class="cards"><div class="card"><div class="cbody">Starts on your model for its role and moves down the list on a provider error or when a provider nears its limit.</div></div></div></div>
-      <div class="col"><div class="colh"><h3><span class="lamp am"></span>Already routing?</h3></div><div class="cards"><div class="card"><div class="cbody">If your omp has its own router extension or fallback chains, keep workspace routing off: both would act on every spawn.</div></div></div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp am"></span>Already routing?</h3></div><div class="cards"><div class="card"><div class="cbody">If an omp extension of yours already routes subagents, choose who routes for project agents: <code>./setup routing router workspace</code> (default; yours is switched off for project agents only, your Main session keeps it) or <code>own</code> (no workspace router; the fallback chains still cover the agent's own session).</div></div></div></div>
     </div>
   </section>
 
@@ -381,6 +384,32 @@ cd agent-workspace
     </div>
   </section>
 
+  <section class="area enter" id="s7c">
+    <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6M15 13h2"/></svg>Agents board</span><h2>Every agent on one screen</h2><p class="alead">A live tab in Tern, opened from the palette as <b>Agents board</b> (and when Tern starts): every omp agent on this machine, what it is doing, the subagents and delegations under it, and how much of each provider's limits is left. Turn it on in the wizard or with <code>./setup dashboard on</code>.</p></div>
+      <div class="astats"><div><b>3</b><span><span class="lamp on"></span>views</span></div><div><b>5 s</b><span><span class="lamp fm"></span>refresh</span></div></div></div>
+    <img class="shot" src="images/agents-board-table.png" alt="The agents board table view: agents grouped by project with subagents and delegations, alerts, provider limits and routing" loading="lazy">
+    <p class="cap">Table view with an agent selected and a routing change waiting for CONFIRM. Sample data.</p>
+    <div class="cols">
+      <div class="col"><div class="colh"><h3><span class="lamp on"></span>See</h3></div><div class="cards">
+        <div class="card"><div class="ctitle">Table and cards</div><div class="cbody">Per agent: project and role, state (working, waiting for you, idle), last message, subagents with type and model, open delegations. Group by project or by state.</div></div>
+        <div class="card"><div class="ctitle">Roles and types</div><div class="cbody">Your roles and where they are staffed, every subagent type with its runs in the last 7 days, and a timeline of the last two hours.</div></div>
+      </div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp am"></span>Notice</h3></div><div class="cards">
+        <div class="card"><div class="ctitle">Alerts</div><div class="cbody">An agent waiting for you, a subagent running over 20 minutes, one omp session open in two panes, a provider near or past its skip threshold.</div></div>
+        <div class="card"><div class="ctitle">Provider limits</div><div class="cbody">One meter per window with the skip threshold and an even-pace mark, so you see a limit coming before the router skips it.</div></div>
+      </div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp fm"></span>Act</h3></div><div class="cards">
+        <div class="card"><div class="ctitle">Focus or start</div><div class="cbody">Click an agent to see its details; <i>focus</i> jumps to its pane, and an agent that is not running starts in a new tab from its <code>agent.yml</code>.</div></div>
+        <div class="card"><div class="ctitle">Routing limits</div><div class="cbody">Change the skip thresholds; <i>Save</i> shows the exact command and runs <code>./setup routing limits</code> only after <i>Confirm</i>.</div></div>
+      </div></div>
+    </div>
+    <div class="shots">
+      <figure><img class="shot" src="images/agents-board-cards.png" alt="Cards view: one card per agent with its model, question or last message, subagents and delegations" loading="lazy"><figcaption class="cap">Cards</figcaption></figure>
+      <figure><img class="shot" src="images/agents-board-roles.png" alt="Roles and types view with a two-hour subagent timeline" loading="lazy"><figcaption class="cap">Roles and types</figcaption></figure>
+    </div>
+    <div class="dnote">The board only reads, apart from <i>Save</i>, <i>focus</i> and <i>start</i>. Logs and caches stay in <code>~/.agent-workspace/dashboard/</code>.</div>
+  </section>
+
   <section class="area enter" id="s8">
     <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg>Daily use</span><h2>Start working</h2><p class="alead">The Main session is your entry point; project agents are where the work happens.</p></div></div>
     <div class="cols">
@@ -396,8 +425,9 @@ cd agent-workspace
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup project add &lt;org&gt;/&lt;project&gt;</code></div></div></div><div class="row-api">Clone the project's repos, or create an empty folder for a repo without a url.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup role add &lt;org&gt;/&lt;project&gt; &lt;role&gt;</code></div></div></div><div class="row-api">Resolve the role and generate its agent.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup vault find | use &lt;path&gt; | new &lt;path&gt;</code></div></div></div><div class="row-api">Use or create a notes vault.</div></div>
-        <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup routing show | set | limits | off</code></div></div></div><div class="row-api">Usage-based model routing.</div></div>
+        <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup routing show | set | limits | router | off</code></div></div></div><div class="row-api">Usage-based model routing; <code>router workspace | own</code> picks who routes project agents' subagents when you have a router of your own.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup delegation on | off | show</code></div></div></div><div class="row-api">Main → project agent delegation: launch commands, Tern plugin, state.</div></div>
+        <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup dashboard on | off | show</code></div></div></div><div class="row-api">The agents board: recorded tool paths, Tern plugin, state.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup verify</code></div></div></div><div class="row-api">Check everything on disk, including pass references.</div></div>
       </div></div>
   </section>
@@ -412,9 +442,10 @@ cd agent-workspace
         <div class="row"><div class="row-id"><div><div class="row-name"><code>roles/</code></div></div></div><div class="row-api">Org versions of core roles; they can only tighten.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>mcp/allow.yml</code>, <code>mcp/block.yml</code></div></div></div><div class="row-api">MCP servers roles may use, and ones never offered (globs allowed).</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>denywords.txt</code></div></div></div><div class="row-api">Words that must never appear in this public repo; <code>./setup verify</code> checks them.</div></div>
+        <div class="row"><div class="row-id"><div><div class="row-name"><code>destructive-commands.yml</code></div></div></div><div class="row-api">Optional: command patterns for your own tools (e.g. your code host's CLI) that agents must ask about; added to the core list, never replacing it.</div></div>
       </div></div>
     <div class="dnote"><b>Not covered yet</b><ul>
-      <li><span>Delegation needs Tern for its split panes; with another terminal, start project agents by hand from their launch command.</span></li>
+      <li><span>Delegation and the agents board need Tern; with another terminal, start project agents by hand from their launch command.</span></li>
       <li><span>Org skills folder: planned; put skills in the agent's own skills folder for now.</span></li>
       <li><span>Agents other than omp get the workspace and generated instructions, but no sign-in, drafting, MCP import or routing.</span></li>
     </ul></div>
@@ -433,6 +464,7 @@ cd agent-workspace
   <a href="#s6"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Secrets</span></a>
   <a href="#s7"><svg viewBox="0 0 24 24"><path d="M4 18c4 0 4-12 8-12s4 12 8 12"/></svg><span>Routing</span></a>
   <a href="#s7b"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg><span>Delegation</span></a>
+  <a href="#s7c"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6M15 13h2"/></svg><span>Board</span></a>
   <a href="#s8"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg><span>Daily use</span></a>
   <a href="#s9"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/></svg><span>Org repo</span></a>
 </nav>
