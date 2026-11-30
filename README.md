@@ -185,7 +185,7 @@ workspace.yml (gitignored) your choices and the wizard's progress
 
 ## Status
 
-Early. Works today: the setup wizard with resume, org/project/role/vault/routing/delegation commands, role resolution with tighten-only checks, MCP import with pass, usage-based routing. New and not yet run end to end in a live session: delegation between the Main session and project agents. Planned: org skills, more agent adapters.
+Early, released as [v0.2.x](CHANGELOG.md). Works today: the setup wizard with resume; org, project, role, vault, routing, delegation and dashboard commands; role resolution with tighten-only checks; MCP import with pass; shell commands that run freely except destructive ones, which ask; usage-based routing, with the choice of the workspace router or your own; delegation from the Main session to project agents in Tern; the agents board in Tern. Planned: org skills, more agent adapters, terminals other than Tern.
 
 ## Develop
 
