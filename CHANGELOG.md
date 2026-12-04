@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Agents board
+- Sessions view: every workspace session, open or closed, with a work status, the recap's next step, jump or resume, done marks and on-demand classify.
+- `./omp` launcher: Main and hand-run sessions are stored in `~/.agent-workspace/sessions/`; role launches add `--session-dir` there, and delegation reuses it. Regenerate existing agents once (`./setup verify` lists them).
+- `./setup worklog on|off|show`: agents end each reply with a status line the board reads.
+- The collector no longer stops on a stray file (such as omp's `.project-move.lock`) next to the session folders.
+
 ## v0.2.2 — 2026-11-30
 
 ### Docs (#11)
