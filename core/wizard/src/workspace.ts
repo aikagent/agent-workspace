@@ -16,6 +16,8 @@ export interface Workspace {
   routing?: Routing;
   /** Main→project-agent delegation: agents launch with the delegation extension. Absent = off. */
   delegation?: "on" | "off" | boolean;
+  /** Agents end each final reply with a `status: … · next: …` line for the agents board. Absent = off. */
+  worklog?: "on" | "off" | boolean;
   /** Wizard progress (see progress.ts); ./setup subcommands never change it. */
   setup?: { done: string[]; finished: boolean };
 }
@@ -208,6 +210,12 @@ export const sessionsDir = (home: string): string => join(home, ".agent-workspac
 /** A role's session folder name; the same dot-joining as the delegation plugin's policy.slug. */
 export const roleSlug = (org: string, project: string, role: string): string => `${org}.${project}.${role}`;
 
+/** True only for `worklog: on` (or true). */
+export const worklogEnabled = (ws: Workspace): boolean => ws.worklog === "on" || ws.worklog === true;
+
+/** The omp extension that asks agents for the status line the sessions view reads. */
+export const worklogExtension = (core: string): string => join(core, "adapters", "agent", "omp", "worklog", "index.ts");
+
 /** omp's module name for an extension file: the file stem, or the parent folder for index.ts|js. */
 function routerName(file: string): string {
   const stem = basename(file).replace(/\.(ts|js)$/, "");
@@ -335,6 +343,7 @@ export function roleAdd(root: string, core: string, ref: string, roleId: string,
     `omp --cwd ${shq(cwd)} --append-system-prompt ${shq(join(dir, "role.md"))} --config ${shq(join(dir, "overlay.yml"))} --session-dir ${shq(join(sessionsDir(homedir()), roleSlug(org, project, roleId)))}`,
     ...(workspaceRouter ? [`-e ${shq(join(core, "adapters", "agent", "omp", "usage-router", "index.ts"))}`] : []),
     ...(delegationEnabled(loadWorkspace(root)) ? [`-e ${shq(delegationExtension(core))}`] : []),
+    ...(worklogEnabled(loadWorkspace(root)) ? [`-e ${shq(worklogExtension(core))}`] : []),
     ...(model ? [`--model ${shq(model)}`] : []),
   ].join(" ");
   const { instructions: _instructions, ...definition } = role;

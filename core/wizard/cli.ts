@@ -16,6 +16,7 @@
  *                                    for project agents only; with own, agents launch without the workspace router
  *   ./setup routing off              agents go back to your own omp setup
  *   ./setup delegation on|off|show   Main can hand work to project agents (turns the delegation extension on in every agent launch)
+ *   ./setup worklog on|off|show      agents end each reply with a status line the agents board reads
  *   ./setup dashboard on|off|show    the agents board: a live Tern screen of every omp agent, subagent, delegation and provider limit
  *   ./setup verify                   check the workspace on disk
  */
@@ -25,6 +26,7 @@ import { join } from "node:path";
 import { spawnRunner, usage, usageLines } from "./src/omp";
 import { dashboardChecks, dashboardOff, dashboardOn, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./src/dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkCommand } from "./src/delegation";
+import { worklogChecks, worklogOff, worklogOn } from "./src/worklog";
 import { passChecks } from "./src/pass";
 import { runWizard } from "./src/tui";
 import { findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, routingLimits, routingOff, routingRouter, routingSet, useVault, verify } from "./src/workspace";
@@ -47,7 +49,7 @@ function print(value: unknown): void {
 
 async function main(args: string[]): Promise<void> {
   const [cmd, sub, a, b] = args;
-  switch (`${cmd ?? ""} ${["org", "project", "role", "vault", "routing", "delegation", "dashboard"].includes(cmd ?? "") ? sub ?? "" : ""}`.trim()) {
+  switch (`${cmd ?? ""} ${["org", "project", "role", "vault", "routing", "delegation", "dashboard", "worklog"].includes(cmd ?? "") ? sub ?? "" : ""}`.trim()) {
     case "":
       return runWizard({ root: ROOT, core: CORE, callerCwd: CALLER_CWD, home: homedir(), run: spawnRunner });
     case "check":
@@ -82,6 +84,14 @@ async function main(args: string[]): Promise<void> {
       return print("delegation off");
     case "delegation show":
       return print(delegationChecks(ROOT, CORE, homedir(), spawnRunner).map((c) => `${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`).join("\n"));
+    case "worklog on":
+      worklogOn(ROOT, CORE);
+      return print("worklog on; restart running agents to pick it up");
+    case "worklog off":
+      worklogOff(ROOT, CORE);
+      return print("worklog off");
+    case "worklog show":
+      return print(worklogChecks(ROOT, CORE).map((c) => `${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`).join("\n"));
     case "dashboard on":
       dashboardOn(homedir(), process.execPath, Bun.which);
       return print(`agents board on; link the Tern plugin once: ${dashboardLinkCommand(CORE)}`);
@@ -107,7 +117,7 @@ async function main(args: string[]): Promise<void> {
     case "vault new":
       return print(newVault(ROOT, need(a, "path"), CORE, CALLER_CWD));
     case "verify": {
-      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...dashboardChecks(ROOT, CORE, homedir(), spawnRunner), ...passChecks(homedir(), process.env)];
+      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...worklogChecks(ROOT, CORE), ...dashboardChecks(ROOT, CORE, homedir(), spawnRunner), ...passChecks(homedir(), process.env)];
       for (const c of checks) console.log(`${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`);
       if (checks.some((c) => !c.ok)) process.exitCode = 1;
       return;

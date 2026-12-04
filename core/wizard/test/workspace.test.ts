@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { detectOwnRouters, findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, roleSlug, routingClear, routingLimits, routingOff, routingRouter, routingSet, saveContext, saveWorkspace, sessionsDir, useVault, verify } from "../src/workspace";
 import type { Runner } from "../src/omp";
+import { worklogOff, worklogOn } from "../src/worklog";
 
 const CORE = join(import.meta.dir, "..", "..");
 const git = (cwd: string, ...args: string[]) =>
@@ -251,6 +252,18 @@ describe("roleAdd", () => {
     const file = join(root, "agents", "acme", "example", "dev", "agent.yml");
     writeFileSync(file, readFileSync(file, "utf8").replace(/ --session-dir '[^']*'/, ""));
     expect(verify(root).find((c) => c.check === name)?.ok).toBe(false);
+  });
+
+  test("worklog on adds the extension to every agent launch, off removes it", () => {
+    orgAdd(root, orgRepo("acme"), CORE);
+    projectAdd(root, "acme/example");
+    roleAdd(root, CORE, "acme/example", "dev");
+    const ext = `-e '${join(CORE, "adapters", "agent", "omp", "worklog", "index.ts")}'`;
+    const launch = () => readYaml<Agent>(join(root, "agents", "acme", "example", "dev", "agent.yml")).launch.omp;
+    worklogOn(root, CORE);
+    expect(launch()).toContain(ext);
+    worklogOff(root, CORE);
+    expect(launch()).not.toContain(ext);
   });
 
   test("a tier without a model in workspace.yml uses the agent's matching model role", () => {
