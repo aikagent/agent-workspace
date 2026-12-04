@@ -16,6 +16,8 @@ export interface Workspace {
   routing?: Routing;
   /** Main→project-agent delegation: agents launch with the delegation extension. Absent = off. */
   delegation?: "on" | "off" | boolean;
+  /** Agents end each final reply with a `status: … · next: …` line for the agents board. Absent = off. */
+  worklog?: "on" | "off" | boolean;
   /** Wizard progress (see progress.ts); ./setup subcommands never change it. */
   setup?: { done: string[]; finished: boolean };
 }
@@ -202,6 +204,18 @@ export const delegationEnabled = (ws: Workspace): boolean => ws.delegation === "
 /** The omp extension that lets a project agent answer Main's delegations. */
 export const delegationExtension = (core: string): string => join(core, "adapters", "agent", "omp", "delegation", "index.ts");
 
+/** Where every workspace session lives: the ./omp launcher, role launches and delegation all use it. */
+export const sessionsDir = (home: string): string => join(home, ".agent-workspace", "sessions");
+
+/** A role's session folder name; the same dot-joining as the delegation plugin's policy.slug. */
+export const roleSlug = (org: string, project: string, role: string): string => `${org}.${project}.${role}`;
+
+/** True only for `worklog: on` (or true). */
+export const worklogEnabled = (ws: Workspace): boolean => ws.worklog === "on" || ws.worklog === true;
+
+/** The omp extension that asks agents for the status line the sessions view reads. */
+export const worklogExtension = (core: string): string => join(core, "adapters", "agent", "omp", "worklog", "index.ts");
+
 /** The docker-ops package (its agents/ and skills/ folders), loaded into every agent with `-e`. */
 export const dockerOpsPackage = (core: string): string => join(core, "adapters", "agent", "omp", "docker-ops");
 
@@ -329,10 +343,11 @@ export function roleAdd(root: string, core: string, ref: string, roleId: string,
   if (tier && model === undefined) throw new Error(`role ${role.id}: model tier "${tier}" is not default, task or review; set models.${tier} in workspace.yml`);
   const omp = [
     ...(workspaceRouter ? [`AGENT_WORKSPACE_ROUTING=${shq(routingFile)}`] : []),
-    `omp --cwd ${shq(cwd)} --append-system-prompt ${shq(join(dir, "role.md"))} --config ${shq(join(dir, "overlay.yml"))}`,
+    `omp --cwd ${shq(cwd)} --append-system-prompt ${shq(join(dir, "role.md"))} --config ${shq(join(dir, "overlay.yml"))} --session-dir ${shq(join(sessionsDir(homedir()), roleSlug(org, project, roleId)))}`,
     ...(workspaceRouter ? [`-e ${shq(join(core, "adapters", "agent", "omp", "usage-router", "index.ts"))}`] : []),
     ...(delegationEnabled(loadWorkspace(root)) ? [`-e ${shq(delegationExtension(core))}`] : []),
     `-e ${shq(dockerOpsPackage(core))}`,
+    ...(worklogEnabled(loadWorkspace(root)) ? [`-e ${shq(worklogExtension(core))}`] : []),
     ...(model ? [`--model ${shq(model)}`] : []),
   ].join(" ");
   const { instructions: _instructions, ...definition } = role;
@@ -545,7 +560,11 @@ export function verify(root: string): Check[] {
     }
     checks.push({ check: `project ${p.org}/${p.id} present`, ok: existsSync(repoDir), detail: repoDir });
     for (const r of p.roles) {
-      checks.push({ check: `agent ${p.org}/${p.id}/${r} generated`, ok: existsSync(join(root, "agents", p.org, p.id, r, "agent.yml")) });
+      const agentFile = join(root, "agents", p.org, p.id, r, "agent.yml");
+      checks.push({ check: `agent ${p.org}/${p.id}/${r} generated`, ok: existsSync(agentFile) });
+      if (!existsSync(agentFile)) continue;
+      const launch = (yaml(agentFile) as { launch?: { omp?: string } }).launch?.omp ?? "";
+      checks.push({ check: `agent ${p.org}/${p.id}/${r} keeps sessions in the workspace`, ok: launch.includes("--session-dir "), detail: `run: ./setup role add ${p.org}/${p.id} ${r}` });
     }
   }
   const routing = ws.routing;

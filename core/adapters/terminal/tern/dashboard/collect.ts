@@ -5,12 +5,14 @@
  * the session-head cache and the unpacked omp agent definitions. Nothing is ever written inside the plugin folder.
  */
 import { spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { cached, openCache, saveCache } from "./lib/headcache";
 import { dupes, parseLsof, parsePs, roleKeyOf, sessionOf } from "./lib/panes";
 import { readRegistry } from "./lib/registry";
 import { parseSession, type SessionInfo } from "./lib/session";
+import { ls, readJson, scanSessions } from "./lib/sessions";
+import type { Facts } from "./lib/worklog";
 
 const arg = (name: string) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -43,7 +45,6 @@ const SESSIONS = join(HOME, ".omp", "agent", "sessions");
 const DELEG = join(HOME, ".agent-workspace", "delegation");
 const now = Date.now();
 const DAY0 = new Date().setHours(0, 0, 0, 0);
-const ls = (d: string) => (existsSync(d) ? readdirSync(d) : []);
 
 mkdirSync(STATE, { recursive: true, mode: 0o700 });
 
@@ -68,11 +69,12 @@ const owners = parseLsof(sh("lsof", ["-Fpn", "+D", join(HOME, ".omp", "run", "se
 const children = parsePs(sh("ps", ["-axo", "pid=,ppid="]));
 
 const sessionDirs = new Map<string, string>();
-for (const cwd of ls(SESSIONS))
-  for (const e of ls(join(SESSIONS, cwd))) {
-    const m = e.match(/_([0-9a-f-]{36})$/);
-    if (m) sessionDirs.set(m[1], join(SESSIONS, cwd, e));
-  }
+for (const base of [SESSIONS, join(HOME, ".agent-workspace", "sessions")])
+  for (const cwd of ls(base))
+    for (const e of ls(join(base, cwd))) {
+      const m = e.match(/_([0-9a-f-]{36})$/);
+      if (m) sessionDirs.set(m[1], join(base, cwd, e));
+    }
 
 // changes.jsonl is the session's edit log, not a subagent.
 const subagentFiles = (dir: string) => ls(dir).filter((f) => f.endsWith(".jsonl") && f !== "changes.jsonl");
@@ -164,6 +166,13 @@ for (const dir of sessionDirs.values())
     usage.set(info.named.agent, u);
   }
 saveCache(cache, join(STATE, "heads.json"));
+
+// The sessions view: every workspace session, open or closed. The board writes marks.json and classify.json.
+const sessCache = openCache<Facts | null>(join(STATE, "sessions.json"));
+const sessions = scanSessions({ home: HOME, root: WS, days: Number(arg("days")) || 7, now, cache: sessCache, marks: readJson(join(STATE, "marks.json"), {}), classify: readJson(join(STATE, "classify.json"), {}) });
+saveCache(sessCache, join(STATE, "sessions.json"));
+const paneOf = new Map(Object.entries(panes).map(([pane, p]) => [p.session, Number(pane)]));
+for (const s of sessions) s.pane = paneOf.get(s.id);
 const agentTypes = [...new Set([...agentDefs.map((d) => d.name), ...usage.keys()])]
   .map((name) => {
     const d = agentDefs.find((x) => x.name === name);
@@ -189,4 +198,4 @@ const today = {
   subsFailed: allSubs.filter((s) => s.failed && s.updated >= DAY0).length,
 };
 
-console.log(JSON.stringify({ now, panes, dupes: dupes(Object.values(panes).map((p) => p.session)), delegations: delegations.filter((d) => !d.done || now - d.at < 3600_000), registry, agentTypes, routing, today, ompCount: owners.size }));
+console.log(JSON.stringify({ now, root: WS, panes, dupes: dupes(Object.values(panes).map((p) => p.session)), delegations: delegations.filter((d) => !d.done || now - d.at < 3600_000), registry, agentTypes, routing, today, ompCount: owners.size, sessions }));

@@ -121,13 +121,12 @@ function policy.slug(agentKey: string): string
 	return (string.gsub(agentKey, "/", "."))
 end
 
--- `command` is the agent.yml launch string, already shell-quoted by the extension.
-function policy.startCommand(agentKey: string, command: string, sessionDir: string, resume: string?): string
+-- `command` is the agent.yml launch string, already shell-quoted and carrying --session-dir.
+function policy.startCommand(agentKey: string, command: string, resume: string?): string
 	return string.format(
-		"OMP_DELEGATION_PROJECT=%s %s --session-dir %s%s",
+		"OMP_DELEGATION_PROJECT=%s %s%s",
 		policy.shq(agentKey),
 		command,
-		policy.shq(sessionDir),
 		if resume then " --resume " .. policy.shq(resume) else ""
 	)
 end

@@ -1,0 +1,33 @@
+#!/bin/sh
+# agent-workspace launcher: runs omp with this workspace's session folder,
+# ~/.agent-workspace/sessions/<slug> (main | <org>.<project>), chosen from the current directory.
+# Outside the workspace, or when --session-dir is given, omp runs unchanged.
+set -e
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in /*) self=$link ;; *) self=$(dirname "$self")/$link ;; esac
+done
+root=$(cd "$(dirname "$self")" && pwd -P)
+here=$(pwd -P)
+omp=${AGENT_WORKSPACE_OMP:-omp}
+
+for a in "$@"; do
+  case $a in --session-dir|--session-dir=*) exec "$omp" "$@" ;; esac
+done
+
+case $here in
+  "$root") slug=main ;;
+  "$root"/projects/*/*)
+    rest=${here#"$root"/projects/}
+    org=${rest%%/*}
+    rest=${rest#*/}
+    slug=$org.${rest%%/*}
+    ;;
+  "$root"/*) slug=main ;;
+  *) exec "$omp" "$@" ;;
+esac
+
+dir=$HOME/.agent-workspace/sessions/$slug
+(umask 077 && mkdir -p "$dir")
+PI_CODING_AGENT_SESSION_DIR=$dir exec "$omp" "$@"

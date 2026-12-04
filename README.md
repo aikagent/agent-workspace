@@ -44,7 +44,7 @@ cd agent-workspace
 | 11 | Agents board | Explains the board (see [Agents board](#agents-board)); on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
 | 12 | Notes vault | Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded. |
 | 13 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), the agents board (tool paths, Tern plugin), docker-ops (package, launch commands, keep-list, no second personal copy), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
-| 14 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `omp` in this folder. |
+| 14 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `./omp` in this folder. |
 
 **Resume:** progress is saved after each step. If you stop (Ctrl+C), close the terminal or a step fails, the next `./setup` offers *Resume at &lt;step&gt;*. On a finished workspace it offers *Change one step*, *Go through all steps again* (keeps everything set up) or *Launch the Main session*.
 
@@ -64,7 +64,7 @@ Agents for the imported projects are set up in the next steps, as usual.
 
 ## After setup
 
-- **Main session:** run `omp` in this folder. It follows the workflow rules in [`AGENTS.md`](AGENTS.md).
+- **Main session:** run `./omp` in this folder (it keeps the session in `~/.agent-workspace/sessions/main/`; see [Where sessions live](#agents-board)). It follows the workflow rules in [`AGENTS.md`](AGENTS.md).
 - **A project agent:** with delegation on, ask the Main session to delegate (see [Delegation](#delegation)). Or run the `launch.omp` command from `agents/<org>/<project>/<role>/agent.yml`; with another agent, open it in the agent's `cwd` and give it `role.md` as the first message.
 - **Keep it healthy:** `./setup verify` after changes; `./setup` to add a project or agent; `git pull` for tool updates (dependencies refresh on the next run).
 
@@ -85,6 +85,7 @@ Without pass (or before `pass init <gpg-id>`), the wizard warns on every run and
 | `./setup role add <org>/<project> <role>` | Resolves the role (core → org → project) and writes the agent to `agents/<org>/<project>/<role>/`: `role.md` (context, rules, instructions), `overlay.yml` (tool approvals and MCP isolation for omp; shell commands run without asking except those in `core/workflow/destructive-commands.yml` and the org's `destructive-commands.yml`; your own omp settings, such as a global bash prompt, still apply), `agent.yml` (launch command and model) |
 | `./setup vault find` / `use <path>` / `new <path>` | Uses an existing notes vault, or creates one with the default structure |
 | `./setup delegation on` / `off` / `show` | Lets Main hand work to project agents (adds the delegation extension to every agent launch); `show` lists the checks |
+| `./setup worklog on` / `off` / `show` | Agents end each reply with `status: done\|waiting\|working · next: …`, which the board's Sessions view shows as the agent's own status (adds the worklog extension to every agent launch); `show` lists the checks |
 | `./setup dashboard on` / `off` / `show` | Turns the agents board on (records the paths of bun, omp and tern in `~/.agent-workspace/dashboard/config.json`; prints the `tern plugin link` command) or off; `show` lists the checks |
 | `./setup routing show` / `set <role> <provider/model>…` / `limits <short%> <week%>` / `router workspace\|own [--own <name>…]` / `off` | Shows your providers' usage and the routing (including which router project agents use); sets the models per omp model role for usage-based routing; picks the subagent router (regenerates the agents) |
 | `./setup verify` | Checks everything on disk, including pass references |
@@ -123,12 +124,15 @@ The Main session hands a bounded task to a project agent and gets the result bac
 
 ## Agents board
 
-A live screen inside Tern, opened from the palette as **Agents board** (and when Tern starts): every omp agent running on this machine, not only the ones generated here. It only reads.
+A live screen inside Tern, opened from the palette as **Agents board** (and when Tern starts): every omp agent running on this machine, not only the ones generated here, and every session started from this workspace.
 
 - **Table and cards:** per agent its project and role, state (working, waiting for you, idle), last message, the subagents it runs (running, done, failed, with type and model) and the delegations it has open. Group by project or by state. Click an agent to see its details; *focus* jumps to its Tern pane, and an agent that is not running starts in a new tab from its `agent.yml`.
 - **Roles and types:** your roles with their model tier and where they are staffed, every subagent type omp can spawn with its runs in the last 7 days, and a timeline of the last two hours.
 - **Alerts:** an agent waiting for you, a subagent running over 20 minutes, one omp session open in several panes, a provider near or past its skip threshold.
-- **Provider limits:** per provider one meter per window length with the skip threshold and an even-pace mark, and the routing settings. *Save* asks first, then runs `./setup routing limits <short> <week>`; that is the only thing the board can change.
+- **Provider limits:** per provider one meter per window length with the skip threshold and an even-pace mark, and the routing settings. *Save* asks first, then runs `./setup routing limits <short> <week>`; that is the only workspace setting the board can change.
+- **Sessions:** every omp session started from the workspace in the last 1, 7 or 30 days, open or closed, grouped as needs you now → waiting on you → agent says done → working → no summary, longest waiting first, each with the next step from its latest recap. *⏎ focus* jumps to its pane, *⏎ resume* opens a closed one in a new tab, *✓ done* hides it until you send it a new prompt, *? classify* asks your `@smol` model to sort its recap (only when clicked; the recap is all it sends), and *⏭ next waiting* jumps to the session that has waited longest. Done marks and classify results stay in `~/.agent-workspace/dashboard/`.
+
+**Where sessions live.** Start Main and hand-run sessions with `./omp` instead of `omp`: it runs omp with its sessions in `~/.agent-workspace/sessions/main/` (workspace root) or `~/.agent-workspace/sessions/<org>.<project>/` (inside `projects/<org>/<project>/`). Role agents and delegations use `~/.agent-workspace/sessions/<org>.<project>.<role>/` through `--session-dir` in their launch line; agents generated before this release need `./setup role add` (or any regenerating command) once, and `./setup verify` lists the ones that do. omp's own session picker no longer lists these sessions; the board does. Sessions started with plain `omp` stay in `~/.omp/agent/sessions`, and the board still lists the ones whose folder is inside the workspace.
 
 <p><img src="docs/images/agents-board-cards.png" alt="Cards view: one card per agent with its model, question or last message, subagents and delegations" width="49%"> <img src="docs/images/agents-board-roles.png" alt="Roles and types view: roles and where they are staffed, subagent types with 7-day runs, and a two-hour subagent timeline" width="49%"></p>
 <p><sub>Sample data. Cards · Roles and types with the two-hour timeline. The table view is at the top of this README.</sub></p>

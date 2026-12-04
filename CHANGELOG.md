@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Agents board
+- Sessions view: every workspace session, open or closed, with a work status, the recap's next step, jump or resume, done marks and on-demand classify.
+- `./omp` launcher: Main and hand-run sessions are stored in `~/.agent-workspace/sessions/`; role launches add `--session-dir` there, and delegation reuses it. Regenerate existing agents once (`./setup verify` lists them).
+- `./setup worklog on|off|show`: agents end each reply with a status line the board reads.
+- The collector no longer stops on a stray file (such as omp's `.project-move.lock`) next to the session folders.
+
 ### One docker-ops agent in the workspace
 - The `docker-ops` agent and its `docker-compose-ops` skill ship in `core/adapters/agent/omp/docker-ops/`. Every agent launch loads them with `omp -e`; the Main session gets them through `.omp/agents/` and `.omp/skills/`. Existing agents pick it up when regenerated: `./setup role add <org>/<project> <role>` for each (`./setup verify` lists the ones still missing it).
 - The agent keeps every action it had (lifecycle, NEEDS PARENT handoff, worktree overrides, keep-list, maintenance) and adds: read-only diagnosis first, fixes in Docker never in the repo, overrides under `~/.config/docker-overrides/<project>/`, a check for vanished overrides before `compose up`, and no escalating an approved command (e.g. to `kill -9`) without a new go-ahead.
