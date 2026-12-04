@@ -261,7 +261,7 @@ local function deliver(cx: any, panes: { [number]: any }, agents: { [number]: an
 		end
 		local dir = p(SESSIONS, policy.slug(agentKey))
 		tern.fs.mkdir(dir)
-		local cmd = policy.startCommand(agentKey, req.command, newestSession(dir))
+		local cmd = policy.startCommand(agentKey, req.command, dir, newestSession(dir))
 		ok, err = pcall(function()
 			pane = cx.agents:start({ prompt = req.handoff, cwd = req.cwd, command = cmd, how = "split" })
 		end)
