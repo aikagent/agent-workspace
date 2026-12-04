@@ -25,6 +25,7 @@ import { join } from "node:path";
 import { spawnRunner, usage, usageLines } from "./src/omp";
 import { dashboardChecks, dashboardOff, dashboardOn, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./src/dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkCommand } from "./src/delegation";
+import { dockerChecks } from "./src/docker";
 import { passChecks } from "./src/pass";
 import { runWizard } from "./src/tui";
 import { findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, routingLimits, routingOff, routingRouter, routingSet, useVault, verify } from "./src/workspace";
@@ -107,7 +108,7 @@ async function main(args: string[]): Promise<void> {
     case "vault new":
       return print(newVault(ROOT, need(a, "path"), CORE, CALLER_CWD));
     case "verify": {
-      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...dashboardChecks(ROOT, CORE, homedir(), spawnRunner), ...passChecks(homedir(), process.env)];
+      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...dashboardChecks(ROOT, CORE, homedir(), spawnRunner), ...dockerChecks(ROOT, CORE, homedir()), ...passChecks(homedir(), process.env)];
       for (const c of checks) console.log(`${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`);
       if (checks.some((c) => !c.ok)) process.exitCode = 1;
       return;

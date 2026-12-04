@@ -228,7 +228,7 @@ describe("roleAdd", () => {
     roleAdd(root, CORE, "acme/example", "dev");
     const dir = join(root, "agents", "acme", "example", "dev");
     expect(readYaml<Agent>(join(dir, "agent.yml")).launch.omp).toBe(
-      `omp --cwd '${repoDir}' --append-system-prompt '${join(dir, "role.md")}' --config '${join(dir, "overlay.yml")}' --model '@default'`,
+      `omp --cwd '${repoDir}' --append-system-prompt '${join(dir, "role.md")}' --config '${join(dir, "overlay.yml")}' -e '${join(CORE, "adapters", "agent", "omp", "docker-ops")}' --model '@default'`,
     );
   });
 
@@ -330,6 +330,15 @@ describe("verify", () => {
   test("a tracked file deleted locally does not break the deny-word check", () => {
     repo(root, { "README.md": "fine", "gone.md": "fine" });
     rmSync(join(root, "gone.md"));
+    orgAdd(root, orgRepo("acme", { "denywords.txt": "initech\n" }), CORE);
+    expect(verify(root).find((c) => c.check === "no org acme words in the tool repo")?.ok).toBe(true);
+  });
+
+  test("a tracked link to a folder does not break the deny-word check", () => {
+    repo(root, { "README.md": "fine", "pkg/skill/SKILL.md": "fine" });
+    symlinkSync("pkg/skill", join(root, "linked-skill"));
+    git(root, "add", "-A");
+    git(root, "commit", "-qm", "link");
     orgAdd(root, orgRepo("acme", { "denywords.txt": "initech\n" }), CORE);
     expect(verify(root).find((c) => c.check === "no org acme words in the tool repo")?.ok).toBe(true);
   });

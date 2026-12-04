@@ -1,0 +1,19 @@
+# Docker keep-list, read by the docker-ops agent before any cleanup.
+# Anything listed here is never stopped, removed or pruned by maintenance:
+# its containers, the images they use, and the volumes of the project.
+# The agent adds entries when you ask it to keep something; edit freely.
+
+projects: []         # compose project names (`docker compose ls -a`)
+
+containers: []       # single container names, e.g. a standalone `docker run` container
+                     # or one service of a stack you do not want to keep whole
+
+images: []           # extra repo:tag to keep even with no container, e.g. "postgres:16-alpine"
+
+volumes: []          # extra volume names to keep even when unattached
+
+# What counts as unused (anything not kept above, and never a running container):
+thresholds:
+  stopped_container_days: 14   # container exited longer than this
+  unused_image_days: 30        # image used by no container and older than this
+  build_cache_days: 7          # build cache entries older than this

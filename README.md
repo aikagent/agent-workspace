@@ -43,7 +43,7 @@ cd agent-workspace
 | 10 | Delegation | Explains Main→project-agent delegation; on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
 | 11 | Agents board | Explains the board (see [Agents board](#agents-board)); on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
 | 12 | Notes vault | Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded. |
-| 13 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), the agents board (tool paths, Tern plugin), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
+| 13 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), the agents board (tool paths, Tern plugin), docker-ops (package, launch commands, keep-list, no second personal copy), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
 | 14 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `omp` in this folder. |
 
 **Resume:** progress is saved after each step. If you stop (Ctrl+C), close the terminal or a step fails, the next `./setup` offers *Resume at &lt;step&gt;*. On a finished workspace it offers *Change one step*, *Go through all steps again* (keeps everything set up) or *Launch the Main session*.
@@ -135,6 +135,12 @@ A live screen inside Tern, opened from the palette as **Agents board** (and when
 
 **Turning it on.** The wizard's Agents board step (on by default when omp and Tern are found), or `./setup dashboard on`, records the absolute paths of bun, omp and tern in `~/.agent-workspace/dashboard/config.json` (Tern.app's PATH has none of them) and prints `tern plugin link <core>/adapters/terminal/tern/dashboard`, which the wizard offers to run. The workspace root is taken from where the plugin lives. Logs and caches stay in `~/.agent-workspace/dashboard/`, never in the plugin folder (Tern reloads a plugin when a file in its folder changes). `./setup dashboard off` removes the config; the plugin then shows how to turn it back on. A collector (`collect.ts`, run with bun every 5 s while the board is open) reads omp's session files, Tern's pane list, `agents/` and the delegation mailbox; nothing is written outside `~/.agent-workspace/dashboard/`.
 
+## Docker
+
+One `docker-ops` agent runs Docker and Docker Compose for every project: start, stop, rebuild, logs, isolated test runs, read-only diagnosis of memory, healthcheck and restart problems, port conflicts, worktree stacks and keep-list cleanup. Agents hand Docker work to it. Destructive commands ask you: in project agents through their `overlay.yml`, and in the Main session through the committed `.omp/config.yml`, which prompts only for the Docker commands the agent treats as destructive (`down -v`, `rm`, `rmi`, `kill`, prune), so routine stop/restart/down stay free for docker-ops run from Main. A subagent that can't show the prompt returns them under `NEEDS PARENT:` for the session in your tab. Fixes stay in Docker (`docker update`, one recreated container, an override under `~/.config/docker-overrides/<compose-project>/`), never in the repo.
+
+It ships in `core/adapters/agent/omp/docker-ops/`: the agent, its `docker-compose-ops` skill (the `compose-ops.sh` wrapper: `doctor`, dev stack, isolated `test`/`run` with no host ports) and a keep-list template. Every agent launch loads the folder with `omp -e`, and the Main session gets it from `.omp/agents/` and `.omp/skills/`. Your keep-list lives in `~/.agent-workspace/docker/keep.yml`; `./setup verify` creates it from the template when it is missing (make it a link if you already keep one elsewhere). An org's stack specifics (project names, services, overrides, known problems) go in its `rules/docker.md`. If you keep a personal copy in `~/.omp/agent/agents/docker-ops.md` or `~/.omp/agent/skills/docker-compose-ops`, link it to the workspace one so there is a single agent; `./setup verify` flags a separate copy.
+
 ## Model routing
 
 Off by default: project agents then use your own omp setup. `./setup routing set <role> <provider/model> …` lists, for one omp model role, the models to use in order, across the providers you are signed in to. With routing on:
@@ -166,9 +172,11 @@ setup                   entry point
 AGENTS.md               workflow rules every agent here follows
 docs/index.html         the user guide
 .omp/extensions/        the Main session's delegation loader (omp loads it when started in this folder)
+.omp/agents/, .omp/skills/   links to the docker-ops agent and skill for the Main session
+.omp/config.yml        the Main session's prompts for destructive Docker commands
 core/
   workflow/roles/       core roles: dev, support, reviewer, ops
-  adapters/agent/       how generated agents run on omp (overlays, usage router) or any other agent
+  adapters/agent/       how generated agents run on omp (overlays, usage router, docker-ops) or any other agent
   adapters/terminal/    the Tern plugins: delegation (opens and places delegated agents) and the agents board
   templates/org/        start your org repo from this
   templates/notes/      default notes vault structure
