@@ -14,14 +14,14 @@ Success means:
    `omp` typed inside a project checkout) is listed, open or closed.
 2. Each row shows a work status and a one-line "next" text, without any model call unless the engineer asks for one.
 3. One click focuses the session's pane when it is open, or resumes it in a new tab when it is closed.
-4. The repo ships code, tests with made-up fixtures and docs only. Session data, marks and classifications stay on
+4. The repo ships code, tests with made-up fixtures and docs only. Session data, marks and classify results stay on
    the engineer's machine.
 
 ## Decisions
 
 | # | Decision |
 |---|---|
-| D1 | **Status = A + B + C.** A: computed from what is on disk and from Tern, plus the engineer's own "done" marks; always on. B: a model classifies one session's recap, only when the engineer clicks. C: a workspace extension makes agents end each final reply with a status line; opt-in, for new sessions. |
+| D1 | **Status = A + B + C.** A: computed from what is on disk and from Tern, plus the engineer's own "done" marks; always on. B: a model sorts one session's recap into a status, only when the engineer clicks. C: a workspace extension makes agents end each final reply with a status line; opt-in, for new sessions. |
 | D2 | **All workspace sessions live under `~/.agent-workspace/sessions/<slug>/`.** `<slug>` is `main` (workspace root), `<org>.<project>.<role>` (role agents, by hand, board or delegation), or `<org>.<project>` (`omp` started by hand inside a project checkout). The `<org>.<project>.<role>` form is the one delegation uses today. |
 | D3 | **A launcher, `./omp`, in the workspace root** chooses the slug from the current directory and runs omp with `PI_CODING_AGENT_SESSION_DIR` set. Main and hand-started sessions go through it; plain `omp` keeps omp's default (`~/.omp/agent/sessions`). |
 | D4 | **Role launches carry `--session-dir`.** `roleAdd` (`core/wizard/src/workspace.ts`) adds `--session-dir <sessions>/<org.project.role>` to `launch.omp`. Delegation's `policy.startCommand` stops adding its own `--session-dir` and only adds `--resume <newest file>`; it still finds the newest file in the same folder. |
@@ -106,7 +106,7 @@ live agent list and are applied on top in the plugin (`lib/sessions.luau`). Firs
 | 2 | Tern reports the session's agent `waiting_input` or alerting | **needs you now** |
 | 3 | Tern reports it working / busy | **working** |
 | 4 | `declared` exists and no user prompt is newer than it (omp's idle recap, written minutes after each reply, does not replace it) | declared status (`done` → **agent says done**, `waiting` → **waiting on you**, `working` → **in progress**) |
-| 5 | A B result exists for the current recap | the classified status, labelled *suggested* |
+| 5 | A B result exists for the current recap | the status B returned, labelled *suggested* |
 | 6 | A recap exists | **waiting on you** |
 | 7 | Otherwise | **no summary** |
 

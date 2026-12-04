@@ -121,12 +121,14 @@ function policy.slug(agentKey: string): string
 	return (string.gsub(agentKey, "/", "."))
 end
 
--- `command` is the agent.yml launch string, already shell-quoted and carrying --session-dir.
-function policy.startCommand(agentKey: string, command: string, resume: string?): string
+-- `command` is the agent.yml launch string, already shell-quoted. Agents regenerated since the sessions board carry
+-- --session-dir; older ones do not until regenerated, so the role folder is added here to keep them resumable.
+function policy.startCommand(agentKey: string, command: string, sessionDir: string, resume: string?): string
 	return string.format(
-		"OMP_DELEGATION_PROJECT=%s %s%s",
+		"OMP_DELEGATION_PROJECT=%s %s%s%s",
 		policy.shq(agentKey),
 		command,
+		if string.find(command, "--session-dir", 1, true) then "" else " --session-dir " .. policy.shq(sessionDir),
 		if resume then " --resume " .. policy.shq(resume) else ""
 	)
 end
