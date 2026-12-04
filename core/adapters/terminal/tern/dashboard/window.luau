@@ -6,6 +6,7 @@ local limits = require("./lib/limits")
 local guard = require("./lib/guard")
 local paths = require("./lib/paths")
 local safe = require("./lib/safe")
+local sessions = require("./lib/sessions")
 
 local HOME = tern.getenv("HOME") or ""
 local STATE = HOME .. "/.agent-workspace/dashboard"
@@ -22,7 +23,11 @@ local usage: any = nil -- omp usage --json
 local selected: string? = nil
 local showAllIdle = false
 local groupBy = "project" -- or "state"
-local viewMode = "table" -- table | cards | roles
+local viewMode = "table" -- table | cards | roles | sessions
+local sessDays = 7 -- sessions view window: 1 | 7 | 30
+local showDone = false
+local classifying: { [string]: boolean } = {}
+local classifyErr: { [string]: boolean } = {}
 local pending = { short = nil :: number?, week = nil :: number? }
 local confirmSave = false -- SAVE asks once before it runs ./setup routing limits
 local saveMsg: string? = nil
@@ -55,6 +60,15 @@ local function note(e: any)
 	pcall(function()
 		tern.fs.write(f, tern.json.encode(prev))
 	end)
+end
+
+-- marks.json / classify.json: the board is their only writer; the collector reads them each tick.
+local function readState(name: string): { [string]: any }
+	local ok, v = pcall(function() return tern.json.decode(tern.fs.read(STATE .. "/" .. name, 1048576)) end)
+	return if ok and type(v) == "table" then v else {}
+end
+local function writeState(name: string, value: any)
+	pcall(function() tern.fs.write(STATE .. "/" .. name, tern.json.encode(value)) end)
 end
 
 -- Home shown as ~ in paths.
@@ -98,6 +112,9 @@ local function ago(ms: number?): string
 	end
 	if h >= 10 or r == 0 then return h .. "h" end
 	return string.format("%dh%02d", h, r)
+end
+local function ageClassOf(ms: number): string
+	return if ms > 3 * DAY then "aged-3d" elseif ms > DAY then "aged-1d" elseif ms > HOUR then "aged-1h" else ""
 end
 local function oneLine(s: string?, n: number): string
 	local t = string.gsub(s or "", "%s+", " ")
@@ -603,6 +620,53 @@ local function strips(alerts: { any }): any?
 	return el("div", "awb-strips", nil, out)
 end
 
+-- ── sessions view ────────────────────────────────────────────────
+local GROUP_LABEL = { needs = "NEEDS YOU NOW", waiting = "WAITING ON YOU", ["agent-done"] = "AGENT SAYS DONE", working = "WORKING", ["in-progress"] = "IN PROGRESS", none = "NO SUMMARY", done = "DONE" }
+local function sessionsBody(agents: { any }): { any }
+	local byPane = {}
+	for _, a in agents do byPane[a.pane] = a end
+	local rows = (col and col.sessions) or {}
+	local statusOf = function(r) return sessions.status(r, r.pane and byPane[r.pane]) end
+	sessions.sort(rows, statusOf)
+	local count: { [string]: number } = {}
+	for _, r in rows do
+		local s = statusOf(r)
+		count[s] = (count[s] or 0) + 1
+	end
+	local cls = function(s: string): string
+		return if s == "needs" or s == "waiting" then "needs" elseif s == "done" or s == "none" then "idle" else "working"
+	end
+	local out, last = {}, nil
+	for _, r in rows do
+		local st = statusOf(r)
+		if st ~= "done" or showDone then
+			if st ~= last then
+				table.insert(out, groupHead(cls(st), GROUP_LABEL[st] or st, count[st]))
+				last = st
+			end
+			local age = nowMs() - r.active
+			local pillText = (if r.base.source == "suggested" and st == r.base.status then "suggested · " else "") .. string.lower(GROUP_LABEL[st] or st)
+			local acts = { span("awb-c awb-tab go", if r.pane then "⏎ focus" else "⏎ resume", "jump=" .. r.id) }
+			push(acts, if st == "done" then span("awb-c go", "↺ reopen", "reopen=" .. r.id) else span("awb-c go", "✓ done", "done=" .. r.id))
+			if r.recap ~= "" and st ~= "done" then
+				push(acts, span("awb-c go", if classifying[r.id] then "… classifying" elseif classifyErr[r.id] then "? classify failed" else "? classify", "classify=" .. r.id))
+			end
+			table.insert(out, el("div", "awb-srow " .. ageClassOf(age), nil, {
+				span("awb-c", r.project .. (if r.role then " · " .. r.role else "")),
+				span("awb-c awb-stitle", oneLine(r.title, 60)),
+				pill(cls(st), pillText),
+				span("awb-c k", ago(age)),
+				span("awb-c awb-snext", oneLine(r.next, 120)),
+				el("div", "awb-sacts", nil, acts),
+			}))
+		end
+	end
+	local doneN = count.done or 0
+	if doneN > 0 then table.insert(out, el("div", "awb-more", if showDone then "− hide done" else "+ " .. doneN .. " done", nil, "showdone")) end
+	if #out == 0 then table.insert(out, el("div", "awb-notice", "No workspace sessions in the last " .. sessDays .. " days.", nil)) end
+	return out
+end
+
 local function view(cx: any): any
 	if not config then
 		return el("div", "awb", nil, { el("div", "awb-notice", "The agents board is not set up on this machine: run ./setup dashboard on in the workspace folder, then reload Tern's plugins.", nil) })
@@ -663,7 +727,7 @@ local function view(cx: any): any
 
 	-- every view is built on each render so a broken path shows up in the log even when not displayed
 	local groups = buildGroups(agents, notRunning)
-	local bodies = { table = tableBody(groups, delegsByPane), cards = cardsBody(groups, delegsByPane), roles = rolesBody(agents) }
+	local bodies = { table = tableBody(groups, delegsByPane), cards = cardsBody(groups, delegsByPane), roles = rolesBody(agents), sessions = sessionsBody(agents) }
 	local body = bodies[viewMode]
 
 	local sel = nil
@@ -724,10 +788,15 @@ local function view(cx: any): any
 	local headKids = {
 		el("div", "awb-logo", nil, { el("i", "q1"), el("i", "q2"), el("i", "q3"), el("i", "q4", "›") }),
 		span("awb-brand", "agent-workspace"), span("awb-brand2", "mission control"),
-		el("div", "awb-views", nil, { vtab("table", "TABLE"), vtab("cards", "CARDS"), vtab("roles", "ROLES & TYPES") }),
+		el("div", "awb-views", nil, { vtab("table", "TABLE"), vtab("cards", "CARDS"), vtab("roles", "ROLES & TYPES"), vtab("sessions", "SESSIONS") }),
 		span("awb-clock", clock()),
 	}
-	if viewMode ~= "roles" then push(headKids, span("awb-groupby", "group: " .. groupBy .. " ⇅", "group")) end
+	if viewMode == "sessions" then
+		push(headKids, span("awb-groupby", "⏭ next waiting", "nextwait"))
+		for _, d in { 1, 7, 30 } do push(headKids, span("awb-vtab" .. (if sessDays == d then " on" else ""), d .. "d", "days=" .. d)) end
+	elseif viewMode ~= "roles" then
+		push(headKids, span("awb-groupby", "group: " .. groupBy .. " ⇅", "group"))
+	end
 	local tiles = el("div", "awb-tiles", nil, {
 		tile("working", tostring(#working), "working now"),
 		tile("needs", tostring(#needs), "waiting for you"),
@@ -742,7 +811,7 @@ local function view(cx: any): any
 	})
 	local main = { el("div", "awb-table", nil, body) }
 	-- The panel shows only while an agent is selected; ✕ close (or clicking the row again) gives the list its room back.
-	if viewMode ~= "roles" and sel then push(main, detail) end
+	if viewMode ~= "roles" and viewMode ~= "sessions" and sel then push(main, detail) end
 	local root = { el("div", "awb-head", nil, headKids), tiles }
 	push(root, strips(alerts))
 	push(root, el("div", "awb-body", nil, {
@@ -885,6 +954,10 @@ tern.css("board", [[
 .awb-save.off{border-color:var(--mint);color:var(--mint);opacity:.6;cursor:default}
 .awb-foot{display:flex;gap:6px;padding:8px 20px;background:var(--panel);border-top:1px solid var(--line);white-space:pre}
 .awb-footr{margin-left:auto;color:var(--mint)}
+.awb-srow{display:grid;grid-template-columns:150px 1fr 150px 60px 2fr auto;gap:10px;align-items:center;padding:5px 20px;border-bottom:1px solid var(--line)}
+.awb-srow.aged-1h{opacity:.9}.awb-srow.aged-1d{opacity:.75}.awb-srow.aged-3d{opacity:.55}
+.awb-stitle{color:var(--cream)}.awb-snext{color:var(--mint)}
+.awb-sacts{display:flex;gap:10px}
 ]] .. table.concat(pos, "\n"))
 
 -- ── wiring ──────────────────────────────────────────────────────
@@ -903,7 +976,7 @@ end
 local function collect()
 	if not config then return end
 	safe.call(function()
-		tern.process.run({ config.bun, PLUGIN .. "/collect.ts", "--root", ROOT }, { timeout_ms = 20000 }, function(r, cx)
+		tern.process.run({ config.bun, PLUGIN .. "/collect.ts", "--root", ROOT, "--days", tostring(sessDays) }, { timeout_ms = 20000 }, function(r, cx)
 			local ok, v = pcall(tern.json.decode, r.stdout)
 			if ok and v then col = v else note({ ev = "collect_error", status = r.status, err = string.sub(r.stderr, 1, 300) }) end
 			if cx then render(cx) end
@@ -984,7 +1057,57 @@ tern.on("canvas_action", function(ev: any, cx: any)
 			end
 		end
 	elseif ev.act == "view" then
-		viewMode = if ev.value == "roles" then "roles" elseif ev.value == "cards" then "cards" else "table"
+		viewMode = if ev.value == "roles" or ev.value == "cards" or ev.value == "sessions" then ev.value else "table"
+	elseif ev.act == "jump" or ev.act == "nextwait" then
+		local byPane = {}
+		for _, a in cx.agents:list() do byPane[a.pane] = a end
+		local rows = (col and col.sessions) or {}
+		local target = nil
+		if ev.act == "nextwait" then
+			target = sessions.nextWaiting(rows, function(r) return sessions.status(r, r.pane and byPane[r.pane]) end)
+		else
+			for _, r in rows do if r.id == ev.value then target = r end end
+		end
+		if target and target.pane then
+			if byPane[target.pane] and byPane[target.pane].parked then cx.layout:unpark(target.pane) end
+			local ok, e = pcall(function() cx.layout:focus(target.pane) end)
+			note({ ev = "jump", id = target.id, pane = target.pane, ok = ok, err = if ok then nil else tostring(e) })
+		elseif target and config then
+			local cmd = sessions.resumeCommand(target, (col and col.registry) or {}, (col and col.root) or ROOT, config.omp)
+			local ok, e = pcall(function() cx.layout:new_tab({ cwd = target.cwd, command = cmd }) end)
+			note({ ev = "resume", id = target.id, ok = ok, err = if ok then nil else tostring(e) })
+		end
+	elseif ev.act == "done" or ev.act == "reopen" then
+		local marks = readState("marks.json")
+		marks[ev.value] = if ev.act == "done" then nowMs() else nil
+		writeState("marks.json", marks)
+		collect()
+	elseif ev.act == "classify" and config and not classifying[ev.value] then
+		for _, r in (col and col.sessions) or {} do
+			if r.id == ev.value and r.recap ~= "" then
+				classifying[r.id], classifyErr[r.id] = true, nil
+				local id, recapAt = r.id, r.recapAt
+				tern.process.run({ config.omp, "-p", "--no-tools", "--no-extensions", "--no-skills", "--no-rules", "--no-context-files", "--no-session", "--model", "@smol", sessions.CLASSIFY_PROMPT .. r.recap }, { timeout_ms = 60000 }, function(res, cx2)
+					classifying[id] = nil
+					local status = if res.status == 0 then sessions.parseClassify(res.stdout) else nil
+					if status then
+						local c = readState("classify.json")
+						c[id] = { recapAt = recapAt, status = status, at = nowMs() }
+						writeState("classify.json", c)
+					else
+						classifyErr[id] = true
+						note({ ev = "classify_error", id = id, status = res.status, out = string.sub(res.stdout .. res.stderr, 1, 200) })
+					end
+					collect()
+					if cx2 then render(cx2) end
+				end)
+			end
+		end
+	elseif ev.act == "days" then
+		sessDays = tonumber(ev.value) or 7
+		collect()
+	elseif ev.act == "showdone" then
+		showDone = not showDone
 	elseif ev.act == "group" then
 		groupBy = if groupBy == "project" then "state" else "project"
 	elseif ev.act == "more" then
