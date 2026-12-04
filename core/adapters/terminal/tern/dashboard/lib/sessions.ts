@@ -41,11 +41,11 @@ export function readJson<T>(file: string, fallback: T): T {
   }
 }
 
-function slice(file: string, from: "head" | "tail"): string {
+function slice(file: string, from: "head" | "tail", bytes = BYTES): string {
   const fd = openSync(file, "r");
   try {
     const size = fstatSync(fd).size;
-    const len = Math.min(BYTES, size);
+    const len = Math.min(bytes, size);
     const buf = Buffer.alloc(len);
     readSync(fd, buf, 0, len, from === "head" ? 0 : size - len);
     return buf.toString("utf8");
@@ -87,8 +87,16 @@ export function scanSessions(o: {
       const file = join(dir, f);
       const st = statSync(file);
       if (!st.isFile() || o.now - st.mtimeMs > o.days * DAY) continue;
-      const facts = cached(o.cache, file, st.mtimeMs, () => parseFacts(slice(file, "head"), slice(file, "tail")));
-      if (!facts || (slug === "legacy" && !underRoot(facts.cwd, o.root))) continue;
+      const facts = cached(o.cache, file, st.mtimeMs, () => {
+        const head = slice(file, "head");
+        let n = BYTES;
+        let f = parseFacts(head, slice(file, "tail", n));
+        // A done mark needs the newest prompt, and a long reply can push it out of the tail: read further back.
+        while (f && f.lastPrompt === undefined && o.marks[f.id] !== undefined && n < st.size) f = parseFacts(head, slice(file, "tail", (n *= 4)));
+        return f;
+      });
+      // Session folders are shared by every checkout on the machine; only this workspace's sessions count.
+      if (!facts || !underRoot(facts.cwd, o.root)) continue;
       const sug = o.classify[facts.id];
       rows.push({
         id: facts.id,

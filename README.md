@@ -44,7 +44,7 @@ cd agent-workspace
 | 11 | Agents board | Explains the board (see [Agents board](#agents-board)); on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
 | 12 | Notes vault | Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded. |
 | 13 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), the agents board (tool paths, Tern plugin), docker-ops (package, launch commands, keep-list, no second personal copy), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
-| 14 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `omp` in this folder. |
+| 14 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `./omp` in this folder. |
 
 **Resume:** progress is saved after each step. If you stop (Ctrl+C), close the terminal or a step fails, the next `./setup` offers *Resume at &lt;step&gt;*. On a finished workspace it offers *Change one step*, *Go through all steps again* (keeps everything set up) or *Launch the Main session*.
 
@@ -64,7 +64,7 @@ Agents for the imported projects are set up in the next steps, as usual.
 
 ## After setup
 
-- **Main session:** run `omp` in this folder. It follows the workflow rules in [`AGENTS.md`](AGENTS.md).
+- **Main session:** run `./omp` in this folder (it keeps the session in `~/.agent-workspace/sessions/main/`; see [Where sessions live](#agents-board)). It follows the workflow rules in [`AGENTS.md`](AGENTS.md).
 - **A project agent:** with delegation on, ask the Main session to delegate (see [Delegation](#delegation)). Or run the `launch.omp` command from `agents/<org>/<project>/<role>/agent.yml`; with another agent, open it in the agent's `cwd` and give it `role.md` as the first message.
 - **Keep it healthy:** `./setup verify` after changes; `./setup` to add a project or agent; `git pull` for tool updates (dependencies refresh on the next run).
 

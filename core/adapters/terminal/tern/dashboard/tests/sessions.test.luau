@@ -34,9 +34,23 @@ check(
 		== "omp --cwd '/w/ws/projects/acme/shop/app' --session-dir '/h/s/acme.shop.dev' --resume '/h/s/acme.shop.dev/1.jsonl'"
 )
 check(
-	"main and legacy sessions resume through the launcher",
+	"main sessions resume through the launcher",
 	sessions.resumeCommand(row("m", "waiting", 1), reg, "/w/ws", "/bin/omp")
 		== "AGENT_WORKSPACE_OMP='/bin/omp' '/w/ws/omp' --resume '/h/s/m.jsonl'"
+)
+local shared = {
+	{ key = "acme/shop/dev", cwd = "/w/ws/projects/acme/shop/app", writes = true, launch = "omp DEV" },
+	{ key = "acme/shop/support", cwd = "/w/ws/projects/acme/shop/app", writes = false, launch = "omp SUPPORT" },
+}
+check(
+	"an older session in a role's checkout resumes under that role, read-only first",
+	sessions.resumeCommand(row("l", "waiting", 1, { slug = "legacy", cwd = "/w/ws/projects/acme/shop/app", file = "/o/l.jsonl" }), shared, "/w/ws", "/bin/omp")
+		== "omp SUPPORT --resume '/o/l.jsonl'"
+)
+check(
+	"an older session outside any role's checkout resumes through the launcher",
+	sessions.resumeCommand(row("l", "waiting", 1, { slug = "legacy", cwd = "/w/ws", file = "/o/l.jsonl" }), shared, "/w/ws", "/bin/omp")
+		== "AGENT_WORKSPACE_OMP='/bin/omp' '/w/ws/omp' --resume '/o/l.jsonl'"
 )
 check(
 	"resume command quotes paths with spaces and quotes",

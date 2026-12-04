@@ -53,7 +53,8 @@ const FROM: Record<WorkStatus, Base["status"]> = { done: "agent-done", waiting: 
 /** Spec rules 1 and 4–7; rules 2–3 (Tern's live state) are applied in the plugin. */
 export function baseStatus(f: Facts, mark?: number, suggested?: { recapAt: number; status: WorkStatus }): Base {
   if (mark !== undefined && !((f.lastPrompt ?? 0) > mark)) return { status: "done", source: "mark" };
-  if (f.declared && (!f.recap || f.declared.at >= f.recap.at)) return { status: FROM[f.declared.status], source: "declared" };
+  // omp writes an idle recap minutes after each reply, so the agent's line holds until the next prompt, not the next recap.
+  if (f.declared && !((f.lastPrompt ?? 0) > f.declared.at)) return { status: FROM[f.declared.status], source: "declared" };
   if (suggested && f.recap && suggested.recapAt === f.recap.at) return { status: FROM[suggested.status], source: "suggested" };
   if (f.recap) return { status: "waiting", source: "recap" };
   return { status: "none", source: "none" };

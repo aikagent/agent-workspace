@@ -604,10 +604,10 @@ async function walk(ctx: Ctx, from: Step): Promise<void> {
 
 async function launchMain(ctx: Ctx): Promise<void> {
   if (!usesOmp(ctx)) return p.outro(`Open your agent in ${ctx.root}.`);
-  if (answer(await p.confirm({ message: "Launch the Main session now? (omp in the workspace root)", initialValue: true }))) {
+  if (answer(await p.confirm({ message: "Launch the Main session now? (./omp in the workspace root)", initialValue: true }))) {
     p.outro("Starting omp");
-    ctx.run("omp", [], { cwd: ctx.root, inherit: true });
-  } else p.outro(`Start it later with: cd ${ctx.root} && omp`);
+    ctx.run(join(ctx.root, "omp"), [], { cwd: ctx.root, inherit: true });
+  } else p.outro(`Start it later with: cd ${ctx.root} && ./omp`);
 }
 
 export async function runWizard(ctx: Ctx): Promise<void> {

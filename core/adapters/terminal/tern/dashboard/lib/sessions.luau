@@ -36,15 +36,20 @@ function sessions.nextWaiting(rows: { any }, statusOf: (any) -> string): any?
 	return best
 end
 
--- A role session resumes through its own launch line (it carries --session-dir); anything else through ./omp.
+-- A role session resumes through its own launch line (it carries --session-dir, role.md and overlay.yml). An older
+-- session in a role's checkout resumes under that role, read-only first, so it keeps the role's limits; anything else
+-- through ./omp.
 function sessions.resumeCommand(row: any, registry: { any }, root: string, omp: string): string
 	local org, project, role = string.match(row.slug or "", "^([^.]+)%.([^.]+)%.([^.]+)$")
-	if org then
-		local key = org .. "/" .. project .. "/" .. role
-		for _, r in registry do
-			if r.key == key and r.launch then return r.launch .. " --resume " .. sessions.shq(row.file) end
+	local key = if org then org .. "/" .. project .. "/" .. role else nil
+	local pick = nil
+	for _, r in registry do
+		if r.launch and (r.key == key or (row.slug == "legacy" and r.cwd == row.cwd and (not pick or (pick.writes and not r.writes)))) then
+			pick = r
+			if r.key == key then break end
 		end
 	end
+	if pick then return pick.launch .. " --resume " .. sessions.shq(row.file) end
 	return "AGENT_WORKSPACE_OMP=" .. sessions.shq(omp) .. " " .. sessions.shq(root .. "/omp") .. " --resume " .. sessions.shq(row.file)
 end
 

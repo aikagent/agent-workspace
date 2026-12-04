@@ -105,7 +105,7 @@ live agent list and are applied on top in the plugin (`lib/sessions.luau`). Firs
 | 1 | A done mark exists and no user prompt is newer than the mark | **done** (collapsed group) |
 | 2 | Tern reports the session's agent `waiting_input` or alerting | **needs you now** |
 | 3 | Tern reports it working / busy | **working** |
-| 4 | `declared` is newer than the newest recap | declared status (`done` → **agent says done**, `waiting` → **waiting on you**, `working` → **in progress**) |
+| 4 | `declared` exists and no user prompt is newer than it (omp's idle recap, written minutes after each reply, does not replace it) | declared status (`done` → **agent says done**, `waiting` → **waiting on you**, `working` → **in progress**) |
 | 5 | A B result exists for the current recap | the classified status, labelled *suggested* |
 | 6 | A recap exists | **waiting on you** |
 | 7 | Otherwise | **no summary** |

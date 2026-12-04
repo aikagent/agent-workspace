@@ -54,9 +54,15 @@ test("status rules: mark, declared, suggested, recap, none", () => {
   const r = { text: "r", at: 100 };
   expect(baseStatus(facts({ recap: r, lastPrompt: 50 }), 90)).toEqual({ status: "done", source: "mark" });
   expect(baseStatus(facts({ recap: r, declared: { status: "done", next: "", at: 120 } }))).toEqual({ status: "agent-done", source: "declared" });
-  expect(baseStatus(facts({ recap: r, declared: { status: "working", next: "", at: 80 } }), undefined, { recapAt: 100, status: "working" })).toEqual({ status: "in-progress", source: "suggested" });
+  expect(baseStatus(facts({ recap: r, lastPrompt: 90, declared: { status: "working", next: "", at: 80 } }), undefined, { recapAt: 100, status: "working" })).toEqual({ status: "in-progress", source: "suggested" });
   expect(baseStatus(facts({ recap: r }), undefined, { recapAt: 99, status: "done" })).toEqual({ status: "waiting", source: "recap" });
   expect(baseStatus(facts())).toEqual({ status: "none", source: "none" });
+});
+
+test("the agent's own status outlives the idle recap written after it, until a new prompt", () => {
+  const declared = { status: "done" as const, next: "", at: 100 };
+  expect(baseStatus(facts({ declared, recap: { text: "r", at: 342 }, lastPrompt: 50 }))).toEqual({ status: "agent-done", source: "declared" });
+  expect(baseStatus(facts({ declared, recap: { text: "r", at: 342 }, lastPrompt: 200 })).source).toBe("recap");
 });
 
 test("a mark survives later non-prompt entries but not a newer prompt", () => {

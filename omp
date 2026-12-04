@@ -29,6 +29,5 @@ case $here in
 esac
 
 dir=$HOME/.agent-workspace/sessions/$slug
-mkdir -p "$dir"
-chmod 700 "$dir"
+(umask 077 && mkdir -p "$dir")
 PI_CODING_AGENT_SESSION_DIR=$dir exec "$omp" "$@"

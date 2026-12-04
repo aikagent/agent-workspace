@@ -71,6 +71,19 @@ test("marks and classify results feed the base status", () => {
   expect(scan({ classify: { a: { recapAt: Date.parse("2026-12-04T11:00:00Z"), status: "working" } } })[0].base).toEqual({ status: "in-progress", source: "suggested" });
 });
 
+test("a prompt newer than the done mark is found even behind a long reply", () => {
+  const prompt = JSON.stringify({ type: "message", timestamp: "2026-12-04T11:30:00Z", message: { role: "user", content: [{ type: "text", text: "go on" }] } });
+  const output = Array.from({ length: 300 }, () => JSON.stringify({ type: "message", timestamp: "2026-12-04T11:31:00Z", message: { role: "toolResult", content: [{ type: "text", text: "x".repeat(400) }] } })).join("\n");
+  file(ws("main"), "a", root, `${prompt}\n${output}\n`);
+  expect(scan({ marks: { a: Date.parse("2026-12-04T11:00:00Z") } })[0].base.status).not.toBe("done");
+});
+
+test("a session in a shared folder but from another checkout is not listed", () => {
+  file(ws("main"), "a", root);
+  file(ws("main"), "b", "/w/ws-test");
+  expect(scan().map((r) => r.id)).toEqual(["a"]);
+});
+
 test("readJson returns the fallback for a missing or half-written file", () => {
   expect(readJson(join(t, "none.json"), { x: 1 })).toEqual({ x: 1 });
   writeFileSync(join(t, "half.json"), '{"a":');

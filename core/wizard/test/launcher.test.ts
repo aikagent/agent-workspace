@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,6 +26,12 @@ const run = (cwd: string, args: string[] = [], script = join(root, "omp")) => {
 
 test("the workspace root is main", () => {
   expect(run(root)).toContain(`dir=${join(home, ".agent-workspace", "sessions", "main")}`);
+});
+
+test("the session folders it creates are private to the user", () => {
+  run(root);
+  for (const d of [join(home, ".agent-workspace"), join(home, ".agent-workspace", "sessions"), join(home, ".agent-workspace", "sessions", "main")])
+    expect((statSync(d).mode & 0o777).toString(8)).toBe("700");
 });
 
 test("inside a project checkout the slug is org.project", () => {
