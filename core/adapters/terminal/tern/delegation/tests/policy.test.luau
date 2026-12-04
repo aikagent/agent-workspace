@@ -97,14 +97,14 @@ check("reaping 5 s after load even with an empty list", policy.canReap(5000, 0, 
 check("key slug is org.project.role (no collision with dashes in ids)", policy.slug("acme/shop/dev") == "acme.shop.dev")
 check("keys with dashes do not collide", policy.slug("acme-shop/api/dev") ~= policy.slug("acme/shop-api/dev"))
 check(
-	"start command: env, launch string, session dir",
-	policy.startCommand("acme/shop/dev", "omp --model x", "/s/acme-shop-dev", nil)
-		== "OMP_DELEGATION_PROJECT='acme/shop/dev' omp --model x --session-dir '/s/acme-shop-dev'"
+	"start command: env and launch string (the launch carries --session-dir)",
+	policy.startCommand("acme/shop/dev", "omp --model x --session-dir '/s/acme.shop.dev'", nil)
+		== "OMP_DELEGATION_PROJECT='acme/shop/dev' omp --model x --session-dir '/s/acme.shop.dev'"
 )
 check(
 	"start command resumes the newest session",
-	policy.startCommand("acme/shop/dev", "omp", "/s/d", "/s/d/1.jsonl")
-		== "OMP_DELEGATION_PROJECT='acme/shop/dev' omp --session-dir '/s/d' --resume '/s/d/1.jsonl'"
+	policy.startCommand("acme/shop/dev", "omp", "/s/d/1.jsonl")
+		== "OMP_DELEGATION_PROJECT='acme/shop/dev' omp --resume '/s/d/1.jsonl'"
 )
 
 -- shell quoting
