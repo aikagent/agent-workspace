@@ -34,9 +34,9 @@ check(
 		== "omp --cwd '/w/ws/projects/acme/shop/app' --session-dir '/h/s/acme.shop.dev' --resume '/h/s/acme.shop.dev/1.jsonl'"
 )
 check(
-	"main sessions resume through the launcher",
+	"main sessions resume through the launcher, as a bare first word any login shell runs (nushell takes no quoted program)",
 	sessions.resumeCommand(row("m", "waiting", 1), reg, "/w/ws", "/bin/omp")
-		== "AGENT_WORKSPACE_OMP='/bin/omp' '/w/ws/omp' --resume '/h/s/m.jsonl'"
+		== "env AGENT_WORKSPACE_OMP='/bin/omp' '/w/ws/omp' --resume '/h/s/m.jsonl'"
 )
 local shared = {
 	{ key = "acme/shop/dev", cwd = "/w/ws/projects/acme/shop/app", writes = true, launch = "omp DEV" },
@@ -50,12 +50,12 @@ check(
 check(
 	"an older session outside any role's checkout resumes through the launcher",
 	sessions.resumeCommand(row("l", "waiting", 1, { slug = "legacy", cwd = "/w/ws", file = "/o/l.jsonl" }), shared, "/w/ws", "/bin/omp")
-		== "AGENT_WORKSPACE_OMP='/bin/omp' '/w/ws/omp' --resume '/o/l.jsonl'"
+		== "env AGENT_WORKSPACE_OMP='/bin/omp' '/w/ws/omp' --resume '/o/l.jsonl'"
 )
 check(
 	"resume command quotes paths with spaces and quotes",
 	sessions.resumeCommand(row("q", "waiting", 1, { file = "/h/it's here/q.jsonl" }), {}, "/w/my ws", "/bin/omp")
-		== "AGENT_WORKSPACE_OMP='/bin/omp' '/w/my ws/omp' --resume '/h/it'\\''s here/q.jsonl'"
+		== "env AGENT_WORKSPACE_OMP='/bin/omp' '/w/my ws/omp' --resume '/h/it'\\''s here/q.jsonl'"
 )
 
 -- classify

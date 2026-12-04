@@ -50,7 +50,8 @@ function sessions.resumeCommand(row: any, registry: { any }, root: string, omp: 
 		end
 	end
 	if pick then return pick.launch .. " --resume " .. sessions.shq(row.file) end
-	return "AGENT_WORKSPACE_OMP=" .. sessions.shq(omp) .. " " .. sessions.shq(root .. "/omp") .. " --resume " .. sessions.shq(row.file)
+	-- Tern runs `command` in the login shell, and nushell refuses a quoted path as the program: start with a bare word (env).
+	return "env AGENT_WORKSPACE_OMP=" .. sessions.shq(omp) .. " " .. sessions.shq(root .. "/omp") .. " --resume " .. sessions.shq(row.file)
 end
 
 sessions.CLASSIFY_PROMPT = "Classify the state of the work in the session summary below. Answer with exactly one word: "
