@@ -1,4 +1,3 @@
-// core/adapters/terminal/tern/dashboard/lib/sessions.ts
 /** Every workspace session for the sessions view: ~/.agent-workspace/sessions/<slug>/ plus legacy ~/.omp folders. */
 import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, join } from "node:path";

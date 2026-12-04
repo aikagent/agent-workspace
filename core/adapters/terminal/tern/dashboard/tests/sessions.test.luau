@@ -1,4 +1,3 @@
--- core/adapters/terminal/tern/dashboard/tests/sessions.test.luau
 local sessions = require("../lib/sessions")
 
 local failures = 0

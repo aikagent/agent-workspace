@@ -1,4 +1,3 @@
-// core/wizard/test/dashboard/worklog.test.ts
 import { expect, test } from "bun:test";
 import { baseStatus, nextText, parseFacts, underRoot, type Facts } from "../../../adapters/terminal/tern/dashboard/lib/worklog";
 

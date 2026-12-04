@@ -1,4 +1,3 @@
--- core/adapters/terminal/tern/dashboard/lib/sessions.luau
 -- Pure decisions for the sessions view: live status, order, resume command, classify answer.
 local sessions = {}
 

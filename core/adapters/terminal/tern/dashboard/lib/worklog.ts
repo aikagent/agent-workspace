@@ -1,4 +1,3 @@
-// core/adapters/terminal/tern/dashboard/lib/worklog.ts
 /** What the sessions view needs from one omp session file: pure parsing of its head (first 64 KB) and tail (last 64 KB). */
 export type WorkStatus = "done" | "waiting" | "working";
 
