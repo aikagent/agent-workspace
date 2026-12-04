@@ -95,13 +95,14 @@ interface Session {
   session costs one `stat` per tick.
 - Pure parsing lives in `lib/worklog.ts` (no I/O), tested with synthetic JSONL.
 
-### 4. Status rules (`lib/worklog.ts`, pure)
+### 4. Status rules
 
-First match wins:
+Rules 1 and 4–7 are pure functions of the session file and local state (`lib/worklog.ts`); rules 2–3 need Tern's
+live agent list and are applied on top in the plugin (`lib/sessions.luau`). First match wins:
 
 | # | Condition | Status shown |
 |---|---|---|
-| 1 | A done mark exists and `active` ≤ mark time | **done** (collapsed group) |
+| 1 | A done mark exists and no user prompt is newer than the mark | **done** (collapsed group) |
 | 2 | Tern reports the session's agent `waiting_input` or alerting | **needs you now** |
 | 3 | Tern reports it working / busy | **working** |
 | 4 | `declared` is newer than the newest recap | declared status (`done` → **agent says done**, `waiting` → **waiting on you**, `working` → **in progress**) |
@@ -109,7 +110,8 @@ First match wins:
 | 6 | A recap exists | **waiting on you** |
 | 7 | Otherwise | **no summary** |
 
-- A done mark is cleared in effect (not deleted) once the session has newer activity: rule 1 stops matching.
+- A done mark is cleared in effect (not deleted) once a new user prompt arrives: rule 1 stops matching. File mtime
+  is not used for this, because an idle open session still appends entries (recaps, cache prewarm).
 - "Agent says done" stays in the open list until the engineer marks it done: the engineer owns "done" (D1-A).
 - "Next" text: `declared.next`, else the recap sentence starting with `Next` (case-insensitive, up to the sentence
   end), else the recap's last sentence, cut to one line.
@@ -163,7 +165,9 @@ First match wins:
 | `~/.agent-workspace/dashboard/classify.json` | `{ "<session id>": { "recapAt": ms, "status": "...", "at": ms } }` |
 | `~/.agent-workspace/dashboard/sessions.json` | parse cache keyed by file path, with mtime |
 
-Writes use temp-then-rename. The plugin never writes inside its own folder (Tern reloads it).
+The board is the only writer of `marks.json` and `classify.json` and writes them with `tern.fs.write` (Tern's
+filesystem API has no rename); the collector treats an unreadable file as empty for that tick. The plugin never
+writes inside its own folder (Tern reloads it).
 
 ## Testing
 
@@ -187,9 +191,11 @@ Test-first for each behaviour:
 - Claude Code, Codex or other agents' sessions.
 - Full-text search across sessions.
 
-## Open points to settle in the plan
+## Open points (settled 2026-12-04)
 
-- The omp extension API call used by C to append to the system prompt (checked against the omp version in use).
-- Whether `omp --resume <file>` honours `--session-dir` or the variable when the file lives elsewhere (affects only
-  where a resumed legacy session keeps writing; expected: it keeps writing its own file).
-- That `--model @smol` resolves to omp's smol model role in `-p` mode (the launch lines already use `@default`).
+- C uses the `before_agent_start` hook: the event carries `systemPrompt` as an array of blocks, and returning
+  `{ systemPrompt: [...event.systemPrompt, line] }` adds the instruction (checked with omp 19.4.3 and a throwaway
+  extension; the reply ended with the requested line). `-e` cannot be combined with `--no-tools`.
+- `omp --resume <path>` opens that file directly and keeps writing it, whatever the session dir
+  (omp docs, session operations: "Path-valued resume opens directly").
+- `--model @smol` works in `-p` mode (checked with omp 19.4.3).
