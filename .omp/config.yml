@@ -1,0 +1,13 @@
+# The Main session (omp started in this folder): destructive Docker commands ask first, as they do in project agents.
+# Only the commands docker-ops itself treats as destructive; routine stop/restart/down stay free so docker-ops,
+# run as a subagent of Main, can still do them. omp puts these ahead of your global rules and never loosens those.
+bash:
+  patterns:
+    - { match: "*docker* down -v*", approval: prompt }
+    - { match: "*docker* down * -v*", approval: prompt }
+    - { match: "*docker* down *--volumes*", approval: prompt }
+    - { match: "*docker* rm", approval: prompt }
+    - { match: "*docker* rm *", approval: prompt }
+    - { match: "*docker* rmi*", approval: prompt }
+    - { match: "*docker* kill*", approval: prompt }
+    - { match: "*docker* prune*", approval: prompt }

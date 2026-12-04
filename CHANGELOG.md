@@ -8,6 +8,16 @@
 - `./setup worklog on|off|show`: agents end each reply with a status line the board reads.
 - The collector no longer stops on a stray file (such as omp's `.project-move.lock`) next to the session folders.
 
+### One docker-ops agent in the workspace
+- The `docker-ops` agent and its `docker-compose-ops` skill ship in `core/adapters/agent/omp/docker-ops/`. Every agent launch loads them with `omp -e`; the Main session gets them through `.omp/agents/` and `.omp/skills/`. Existing agents pick it up when regenerated: `./setup role add <org>/<project> <role>` for each (`./setup verify` lists the ones still missing it).
+- The agent keeps every action it had (lifecycle, NEEDS PARENT handoff, worktree overrides, keep-list, maintenance) and adds: read-only diagnosis first, fixes in Docker never in the repo, overrides under `~/.config/docker-overrides/<project>/`, a check for vanished overrides before `compose up`, and no escalating an approved command (e.g. to `kill -9`) without a new go-ahead.
+- The skill adds the parallel test run, memory-pressure, healthcheck-leak and missing-restart-policy gotchas; `compose-ops.sh doctor` no longer writes a temporary file into the repo.
+- The keep-list moves to `~/.agent-workspace/docker/keep.yml`, created from `keep.template.yml` by `./setup verify` when missing.
+- `./setup verify` checks the package, every launch command, the keep-list, and flags a personal `~/.omp` copy that is not a link to the workspace one (its hint moves the old copy to `~/.agent-workspace/docker/old/`).
+- Fix: the org-word check no longer crashes on a tracked link to a folder (`EISDIR`).
+- The Main session prompts for destructive Docker commands through a committed `.omp/config.yml` (Docker only, so docker-ops run from Main can still stop and restart freely).
+- Org Docker notes reach docker-ops from any folder: `./setup verify` links each `orgs/<org>/rules/docker.md` into `~/.agent-workspace/docker/org-rules/<org>.md`.
+
 ## v0.2.2 — 2026-11-30
 
 ### Docs (#11)

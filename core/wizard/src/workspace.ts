@@ -216,6 +216,9 @@ export const worklogEnabled = (ws: Workspace): boolean => ws.worklog === "on" ||
 /** The omp extension that asks agents for the status line the sessions view reads. */
 export const worklogExtension = (core: string): string => join(core, "adapters", "agent", "omp", "worklog", "index.ts");
 
+/** The docker-ops package (its agents/ and skills/ folders), loaded into every agent with `-e`. */
+export const dockerOpsPackage = (core: string): string => join(core, "adapters", "agent", "omp", "docker-ops");
+
 /** omp's module name for an extension file: the file stem, or the parent folder for index.ts|js. */
 function routerName(file: string): string {
   const stem = basename(file).replace(/\.(ts|js)$/, "");
@@ -343,6 +346,7 @@ export function roleAdd(root: string, core: string, ref: string, roleId: string,
     `omp --cwd ${shq(cwd)} --append-system-prompt ${shq(join(dir, "role.md"))} --config ${shq(join(dir, "overlay.yml"))} --session-dir ${shq(join(sessionsDir(homedir()), roleSlug(org, project, roleId)))}`,
     ...(workspaceRouter ? [`-e ${shq(join(core, "adapters", "agent", "omp", "usage-router", "index.ts"))}`] : []),
     ...(delegationEnabled(loadWorkspace(root)) ? [`-e ${shq(delegationExtension(core))}`] : []),
+    `-e ${shq(dockerOpsPackage(core))}`,
     ...(worklogEnabled(loadWorkspace(root)) ? [`-e ${shq(worklogExtension(core))}`] : []),
     ...(model ? [`--model ${shq(model)}`] : []),
   ].join(" ");
@@ -520,7 +524,8 @@ function denyWordHits(root: string, org: string): string[] {
   const files = execFileSync("git", ["-C", root, "ls-files", "-z"], { encoding: "utf8" }).split("\0").filter(Boolean);
   return files.filter((f) => {
     const file = join(root, f);
-    return existsSync(file) && words.some((w) => readFileSync(file, "utf8").toLowerCase().includes(w));
+    // Files only: a tracked link to a folder (e.g. .omp/skills/<skill>) can't be read, and a deleted one has no stat.
+    return statSync(file, { throwIfNoEntry: false })?.isFile() && words.some((w) => readFileSync(file, "utf8").toLowerCase().includes(w));
   });
 }
 

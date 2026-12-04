@@ -10,6 +10,7 @@ import { addToOmp, scanServers, toOmp } from "./mcp";
 import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, login, modelRoles, pluginExtensionEntries, proposeRouting, smoke, usage, usageLines, type Runner } from "./omp";
 import { dashboardChecks, dashboardEnabled, dashboardOff, dashboardOn, ternLinkArgs as dashboardLinkArgs, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkArgs, ternLinkCommand } from "./delegation";
+import { dockerChecks } from "./docker";
 import { passChecks, passStore } from "./pass";
 import { STEPS, loadProgress, markDone, nextStep, restart, type Step } from "./progress";
 import {
@@ -542,7 +543,7 @@ async function vault(ctx: Ctx): Promise<void> {
 
 async function verifyScreen(ctx: Ctx): Promise<void> {
   for (;;) {
-    const checks = [...verify(ctx.root), ...delegationChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dashboardChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...passChecks(ctx.home, process.env)];
+    const checks = [...verify(ctx.root), ...delegationChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dashboardChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dockerChecks(ctx.root, ctx.core, ctx.home), ...passChecks(ctx.home, process.env)];
     p.note(checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.check}${c.ok || !c.detail ? "" : ` — ${c.detail}`}`).join("\n"), "Verify");
     if (checks.every((c) => c.ok)) return;
     const back = answer(
