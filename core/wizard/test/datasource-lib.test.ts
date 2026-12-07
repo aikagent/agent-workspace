@@ -205,6 +205,10 @@ describe("ds_password and ds_sites", () => {
     expect(r.out).toBe("rc=3 host=[]");
     expect(r.err).not.toContain("command not found");
   });
+  test("ds_resolve leaves the caller's own variable v alone", () => {
+    const r = run('ds_resolve ledger acme 2>/dev/null; v=keep; ds_resolve ledger acme 2>/dev/null; echo "$v"', { up: ["db-main.example.internal"] });
+    expect(r.out).toBe("keep");
+  });
   test("a cache that cannot be written still resolves, with only the resolve line on stderr", () => {
     mkdirSync(join(tmp, "ro"));
     chmodSync(join(tmp, "ro"), 0o555);

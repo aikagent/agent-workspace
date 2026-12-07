@@ -12,7 +12,7 @@ ds__key() { echo "${1//-/_}"; }
 ds__get() { local n="$1"; echo "${!n:-}"; }
 
 ds__load() {
-    local dir org="${1:-${DS_ORG_DEFAULT:-}}" files
+    local dir org="${1:-${DS_ORG_DEFAULT:-}}" files v
     dir="$(ds__dir)"
     if [ -z "$org" ]; then
         files=("$dir"/*.env)
