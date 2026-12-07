@@ -188,11 +188,22 @@ describe("ds_password and ds_sites", () => {
     const r = run('ds_resolve ledger 2>/dev/null; ds_resolve warehouse 2>/dev/null; DB_SITE=dr ds_resolve warehouse 2>/dev/null; echo "[$DS_HOST]"', { up: ["db-main.example.internal"] });
     expect(r.out).toBe("[]");
   });
-  test("DS_ORG_DEFAULT picks the org when several are generated", () => {
-    writeFileSync(join(dsDir, "other.env"), ENV.replace("'acme'", "'other'"));
-    const r = run('ds_resolve ledger && echo "$DS_HOST"', { up: ["db-main.example.internal"], env: { DS_ORG_DEFAULT: "acme" } });
+  test("DS_ORG_DEFAULT picks the org when several are generated, on every load", () => {
+    writeFileSync(join(dsDir, "other.env"), ENV.replace("'acme'", "'other'").replace("db-main.example.internal:1433'\nDS_ledger_HOST_dr", "other-main.example.internal:1433'\nDS_ledger_HOST_dr"));
+    const r = run('ds_resolve ledger 2>/dev/null && ds_resolve ledger 2>/dev/null && echo "$DS_HOST"', { up: ["db-main.example.internal"], env: { DS_ORG_DEFAULT: "acme" } });
     expect(r.code).toBe(0);
     expect(r.out).toBe("db-main.example.internal");
+  });
+  test("loading a second org clears the first without grep on PATH", () => {
+    writeFileSync(join(dsDir, "other.env"), "DS_ORG='other'\nDS_SITES='dr main'\nDS_PROBE_dr='x.example.internal:1'\nDS_PROBE_main='y.example.internal:1'\nDS_NAMES='ledger'\nDS_ledger_HOST_dr='x.example.internal:1'\n");
+    const only = join(tmp, "nogrep");
+    mkdirSync(only);
+    for (const t of ["bash", "date", "stat", "id", "cat", "basename", "head", "rm", "uname"]) {
+      symlinkSync(spawnSync("sh", ["-c", `command -v ${t}`], { encoding: "utf8" }).stdout.trim(), join(only, t));
+    }
+    const r = run('ds_resolve ledger acme 2>/dev/null; ds_resolve ledger other; echo "rc=$? host=[$DS_HOST]"', { env: { PATH: only, DB_SITE: "main" } });
+    expect(r.out).toBe("rc=3 host=[]");
+    expect(r.err).not.toContain("command not found");
   });
   test("a cache that cannot be written still resolves, with only the resolve line on stderr", () => {
     mkdirSync(join(tmp, "ro"));

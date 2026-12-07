@@ -278,7 +278,14 @@ export function datasourcesChecks(root: string, core: string, home: string, env:
           : [],
       ),
       ...states.map((s) => ({ check: `${org} ${siteLine(s)}`, ok: true })),
-      { check: `${org} would resolve to: ${live ? live.id : "no site answers"}`, ok: true },
+      {
+        check: !env.DB_SITE
+          ? `${org} would resolve to: ${live ? live.id : "no site answers"}`
+          : ds.sites.some((x) => x.id === env.DB_SITE)
+            ? `${org} would resolve to: ${env.DB_SITE} (DB_SITE)`
+            : `${org} DB_SITE=${env.DB_SITE} is not a site of ${org}`,
+        ok: true,
+      },
     ];
   });
   if (!anyValid) return perOrg;

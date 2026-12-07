@@ -162,6 +162,14 @@ describe("verify checks", () => {
     expect(calls).toBe(2);
     expect(datasourcesChecks(root, CORE, home, {}, never).some((c) => c.check === "acme would resolve to: no site answers")).toBe(true);
   });
+  test("verify honours DB_SITE without using probe results", () => {
+    const line = (env: Record<string, string>, org = "acme") => datasourcesChecks(root, CORE, home, env, (h) => h === "db-main.example.internal").find((c) => c.check.startsWith(`${org} `) && /would resolve|DB_SITE/.test(c.check));
+    expect(line({ DB_SITE: "dr" })?.check).toBe("acme would resolve to: dr (DB_SITE)");
+    const bad = line({ DB_SITE: "nope" });
+    expect(bad?.check).toBe("acme DB_SITE=nope is not a site of acme");
+    expect(bad?.ok).toBe(true);
+    expect(line({})?.check).toBe("acme would resolve to: main");
+  });
   test("an invalid org file is one failing check with the reason", () => {
     writeFileSync(join(root, "orgs", "acme", "datasources.yml"), GOOD.replace("engine: mssql", "engin: mssql"));
     const checks = datasourcesChecks(root, CORE, home, {}, never);

@@ -31,8 +31,9 @@ ds__load() {
         return 1
     fi
     # drop what an earlier load generated so a removed host or another org cannot leak in
-    # shellcheck disable=SC2046
-    unset $(compgen -v | grep -E '^DS_(ORG|SITES|NAMES)$|^DS_(PROBE_)?[[:lower:]]') 2>/dev/null
+    for v in $(compgen -v DS_); do
+        case "$v" in DS_ORG | DS_SITES | DS_NAMES | DS_PROBE_[[:lower:]]* | DS_[[:lower:]]*) unset "$v" ;; esac
+    done
     # shellcheck source=/dev/null
     source "$dir/$org.env"
 }
