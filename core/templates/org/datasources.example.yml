@@ -1,0 +1,18 @@
+# Optional. Declare your databases once; ./setup datasources turns this into
+# ~/.agent-workspace/datasources/<org>.env, which project scripts read through
+# datasource.sh. Rename to datasources.yml in your org repo. Never put a password
+# here: `password` is the pass path where it is stored.
+sites:                      # in preference order when more than one answers
+  - id: main
+    probe: { host: db-main.example.internal, port: 1433 }
+  - id: dr
+    probe: { host: db-dr.example.internal, port: 1433 }
+datasources:
+  ledger:
+    engine: mssql
+    database: LEDGER
+    account: svc_ledger_read
+    password: work/acme/ledger/db/prd/svc-ledger-read
+    hosts:
+      main: db-main.example.internal:1433
+      dr: db-dr.example.internal:1433

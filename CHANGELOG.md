@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Data sources
+- An org can declare its database sites (main, DR, …) and endpoints once in `datasources.yml`; see `core/templates/org/datasources.example.yml`.
+- A wizard step after the vault, only when the org has `datasources.yml`, and `./setup datasources` (or `regen`, without questions) write `~/.agent-workspace/datasources/`; `show` and `status` only print.
+- Project scripts source `datasource.sh` and call `ds_resolve` and `ds_password` to reach the site that answers now; `DB_SITE` forces one; a refusal exits 1-4.
+- `./setup verify` checks the org file, the generated files, the library copy and the pass entries, and lists which site answers.
+
 ### Agents board
 - Sessions view: every workspace session, open or closed, with a work status, the recap's next step, jump or resume, done marks and on-demand classify.
 - `./omp` launcher: Main and hand-run sessions are stored in `~/.agent-workspace/sessions/`; role launches add `--session-dir` there, and delegation reuses it. Regenerate existing agents once so hand-started agents use it too (`./setup verify` lists them); delegation adds the folder itself for agents not regenerated yet, so delegated agents keep resuming their last session after a plain `git pull`.
