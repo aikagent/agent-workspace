@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * agent-workspace setup.
- *   ./setup                          the setup wizard: tools, sign-in, org, import, projects, agents, context, MCP, routing, delegation, agents board, vault, verify;
+ *   ./setup                          the setup wizard: tools, sign-in, org, import, projects, agents, context, MCP, routing, delegation, agents board, vault, data sources, verify;
  *                                    resumes where it stopped and ends by offering the Main session (omp in this folder)
  *   ./setup check                    show which tools are installed
  *   ./setup org add <git-url>        clone an org repo into orgs/<id>
@@ -18,6 +18,8 @@
  *   ./setup delegation on|off|show   Main can hand work to project agents (turns the delegation extension on in every agent launch)
  *   ./setup worklog on|off|show      agents end each reply with a status line the agents board reads
  *   ./setup dashboard on|off|show    the agents board: a live Tern screen of every omp agent, subagent, delegation and provider limit
+ *   ./setup datasources [show|regen|status]   the org's database sites and endpoints: run the step, show the merged view,
+ *                                    rewrite ~/.agent-workspace/datasources without questions, or say which site answers now
  *   ./setup verify                   check the workspace on disk
  */
 import { readFileSync } from "node:fs";
@@ -26,10 +28,11 @@ import { join } from "node:path";
 import { spawnRunner, usage, usageLines } from "./src/omp";
 import { dashboardChecks, dashboardOff, dashboardOn, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./src/dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkCommand } from "./src/delegation";
+import { datasourcesChecks, loadDataSources, ncProbe, orgsWithDataSources, showLines, statusLines, writeGenerated, type DataSources } from "./src/datasources";
 import { dockerChecks } from "./src/docker";
 import { worklogChecks, worklogOff, worklogOn } from "./src/worklog";
 import { passChecks } from "./src/pass";
-import { runWizard } from "./src/tui";
+import { runSingleStep, runWizard } from "./src/tui";
 import { findVaults, loadWorkspace, newVault, orgAdd, projectAdd, roleAdd, routingLimits, routingOff, routingRouter, routingSet, useVault, verify } from "./src/workspace";
 
 const CORE = join(import.meta.dir, "..");
@@ -48,9 +51,23 @@ function print(value: unknown): void {
   console.log(typeof value === "string" ? value : Bun.YAML.stringify(value, null, 2));
 }
 
+/** Runs fn for every org with data sources; one invalid org prints its error and the others still run. */
+function perOrg(fn: (org: string, ds: DataSources) => string[]): void {
+  const orgs = orgsWithDataSources(ROOT);
+  if (!orgs.length) return print("no data sources declared");
+  for (const org of orgs) {
+    try {
+      print(fn(org, loadDataSources(ROOT, homedir(), org)!).join("\n"));
+    } catch (e) {
+      console.log(`${org}: ${e instanceof Error ? e.message : e}`);
+      process.exitCode = 1;
+    }
+  }
+}
+
 async function main(args: string[]): Promise<void> {
   const [cmd, sub, a, b] = args;
-  switch (`${cmd ?? ""} ${["org", "project", "role", "vault", "routing", "delegation", "dashboard", "worklog"].includes(cmd ?? "") ? sub ?? "" : ""}`.trim()) {
+  switch (`${cmd ?? ""} ${["org", "project", "role", "vault", "routing", "delegation", "dashboard", "worklog", "datasources"].includes(cmd ?? "") ? sub ?? "" : ""}`.trim()) {
     case "":
       return runWizard({ root: ROOT, core: CORE, callerCwd: CALLER_CWD, home: homedir(), run: spawnRunner });
     case "check":
@@ -117,8 +134,16 @@ async function main(args: string[]): Promise<void> {
       return print(useVault(ROOT, need(a, "path"), CALLER_CWD, CORE));
     case "vault new":
       return print(newVault(ROOT, need(a, "path"), CORE, CALLER_CWD));
+    case "datasources":
+      return runSingleStep({ root: ROOT, core: CORE, callerCwd: CALLER_CWD, home: homedir(), run: spawnRunner }, "datasources");
+    case "datasources show":
+      return perOrg((org, ds) => [`# ${org}`, ...showLines(ds)]);
+    case "datasources regen":
+      return perOrg((org, ds) => [`wrote ${writeGenerated(CORE, homedir(), org, ds)}`]);
+    case "datasources status":
+      return perOrg((org, ds) => [`# ${org}`, ...statusLines(ds, ncProbe)]);
     case "verify": {
-      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...worklogChecks(ROOT, CORE), ...dashboardChecks(ROOT, CORE, homedir(), spawnRunner), ...dockerChecks(ROOT, CORE, homedir()), ...passChecks(homedir(), process.env)];
+      const checks = [...verify(ROOT), ...delegationChecks(ROOT, CORE, homedir(), spawnRunner), ...worklogChecks(ROOT, CORE), ...dashboardChecks(ROOT, CORE, homedir(), spawnRunner), ...dockerChecks(ROOT, CORE, homedir()), ...passChecks(homedir(), process.env), ...datasourcesChecks(ROOT, CORE, homedir(), process.env)];
       for (const c of checks) console.log(`${c.ok ? "✓" : "✗"} ${c.check}${c.detail && !c.ok ? ` — ${c.detail}` : ""}`);
       if (checks.some((c) => !c.ok)) process.exitCode = 1;
       return;

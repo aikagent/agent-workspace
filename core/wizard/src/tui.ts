@@ -3,13 +3,14 @@
  * importer.ts and progress.ts. Progress is saved after each step, so an interrupted setup resumes where it stopped.
  */
 import * as p from "@clack/prompts";
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { readOrgProjects, runImport, scanSource, type Entry } from "./importer";
 import { addToOmp, scanServers, toOmp } from "./mcp";
 import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, login, modelRoles, pluginExtensionEntries, proposeRouting, smoke, usage, usageLines, type Runner } from "./omp";
 import { dashboardChecks, dashboardEnabled, dashboardOff, dashboardOn, ternLinkArgs as dashboardLinkArgs, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkArgs, ternLinkCommand } from "./delegation";
+import { datasourcesChecks, loadDataSources, localFile, missingPassPaths, orgsWithDataSources, overrideError, setOverride, showLines, writeGenerated, type DataSources } from "./datasources";
 import { dockerChecks } from "./docker";
 import { passChecks, passStore } from "./pass";
 import { STEPS, loadProgress, markDone, nextStep, restart, type Step } from "./progress";
@@ -541,9 +542,87 @@ async function vault(ctx: Ctx): Promise<void> {
   p.note(Object.entries(used.folders ?? {}).map(([k, v]) => `${k} → ${v}`).join("\n") || "no matching folders", `Vault ${used.path}`);
 }
 
+/** The value a data-source field has now (merged view), for the override prompt. */
+function currentValue(ds: DataSources, kind: "site" | "datasource", id: string, field: string): string {
+  if (kind === "site") {
+    const probe = ds.sites.find((s) => s.id === id)?.probe;
+    return String(field === "probe.port" ? probe?.port : probe?.host);
+  }
+  const d = ds.datasources[id];
+  return (field.startsWith("hosts.") ? d?.hosts[field.slice(6)] : d?.[field as "engine" | "database" | "account" | "password"]) ?? "";
+}
+
+async function datasources(ctx: Ctx): Promise<void> {
+  const orgs = orgsWithDataSources(ctx.root);
+  if (!orgs.length) return p.log.info("No data sources declared by your orgs.");
+  for (const org of orgs) {
+    for (;;) {
+      const ds = loadDataSources(ctx.root, ctx.home, org)!;
+      p.note(showLines(ds).join("\n"), `Data sources · ${org}`);
+      const choice = answer(
+        await p.select({
+          message: `Data sources for ${org}`,
+          options: [
+            { value: "use", label: "Use as is", hint: "write ~/.agent-workspace/datasources" },
+            { value: "override", label: "Override a value", hint: "kept on this machine only" },
+            { value: "skip", label: "Skip" },
+          ],
+        }),
+      );
+      if (choice === "skip") break;
+      if (choice === "override") {
+        const target = answer(
+          await p.select({
+            message: "Which one?",
+            options: [...ds.sites.map((s) => ({ value: `site:${s.id}`, label: `site ${s.id}` })), ...Object.keys(ds.datasources).map((n) => ({ value: `datasource:${n}`, label: n }))],
+          }),
+        ) as string;
+        const [kind, id] = target.split(":") as ["site" | "datasource", string];
+        const fields = kind === "site" ? ["probe.host", "probe.port"] : ["engine", "database", "account", "password", ...ds.sites.map((s) => `hosts.${s.id}`)];
+        const field = answer(await p.select({ message: "Which field?", options: fields.map((f) => ({ value: f, label: f === "password" ? "password (pass path, e.g. work/acme/db/svc)" : f })) })) as string;
+        const now = currentValue(ds, kind, id, field);
+        const value = answer(
+          await p.text({
+            message: field === "password" ? `New pass path for ${id} (the path in pass, never the password)` : `New ${field} for ${id}`,
+            placeholder: now,
+            validate: (v) => overrideError(field, v ?? ""),
+          }),
+        );
+        const file = localFile(ctx.home);
+        const before = existsSync(file) ? readFileSync(file, "utf8") : undefined;
+        setOverride(ctx.home, org, kind, id, field, value);
+        try {
+          loadDataSources(ctx.root, ctx.home, org);
+        } catch (e) {
+          if (before === undefined) rmSync(file, { force: true });
+          else writeFileSync(file, before);
+          p.log.error(e instanceof Error ? e.message : String(e));
+        }
+        continue;
+      }
+      const later: string[] = [];
+      const missing = [...new Set(missingPassPaths(ds, ctx.home, process.env))];
+      const havePass = passStore(ctx.home, process.env) !== undefined;
+      if (missing.length && !havePass) p.log.warn("pass is not set up: install it and run pass init <gpg-id>");
+      for (const path of missing) {
+        if (!havePass) {
+          later.push(`pass insert ${path}`);
+          continue;
+        }
+        const now = answer(await p.confirm({ message: `pass has no ${path}. Store it now? (you type it into pass)` }));
+        if (now && ctx.run("pass", ["insert", path], { cwd: ctx.root, inherit: true }).status === 0) p.log.success(`Stored ${path}`);
+        else later.push(`pass insert ${path}`);
+      }
+      if (later.length) p.note(later.join("\n"), "Run later");
+      p.log.success(`Wrote ${writeGenerated(ctx.core, ctx.home, org, ds).replace(ctx.home, "~")}`);
+      break;
+    }
+  }
+}
+
 async function verifyScreen(ctx: Ctx): Promise<void> {
   for (;;) {
-    const checks = [...verify(ctx.root), ...delegationChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dashboardChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dockerChecks(ctx.root, ctx.core, ctx.home), ...passChecks(ctx.home, process.env)];
+    const checks = [...verify(ctx.root), ...delegationChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dashboardChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dockerChecks(ctx.root, ctx.core, ctx.home), ...passChecks(ctx.home, process.env), ...datasourcesChecks(ctx.root, ctx.core, ctx.home, process.env)];
     p.note(checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.check}${c.ok || !c.detail ? "" : ` — ${c.detail}`}`).join("\n"), "Verify");
     if (checks.every((c) => c.ok)) return;
     const back = answer(
@@ -594,6 +673,7 @@ const SCREENS: Record<Step, (ctx: Ctx) => Promise<void>> = {
   delegation,
   dashboard,
   vault,
+  datasources,
   verify: verifyScreen,
   finish,
 };
@@ -655,4 +735,11 @@ export async function runWizard(ctx: Ctx): Promise<void> {
     const picked = answer(await p.select({ message: "Which step?", options: EDITABLE.map((s) => ({ value: s, label: s })) }));
     await step(ctx, picked as Step);
   }
+}
+
+/** Runs one wizard step on its own (./setup datasources); progress is recorded as usual. */
+export async function runSingleStep(ctx: Ctx, id: Step): Promise<void> {
+  p.intro(`agent-workspace setup · ${id}`);
+  await step(ctx, id);
+  p.outro("Done.");
 }

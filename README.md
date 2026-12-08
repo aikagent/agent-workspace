@@ -43,8 +43,9 @@ cd agent-workspace
 | 10 | Delegation | Explains Main→project-agent delegation; on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
 | 11 | Agents board | Explains the board (see [Agents board](#agents-board)); on by default when omp and Tern are found. Turns it on, then asks before linking the Tern plugin. |
 | 12 | Notes vault | Uses a vault it finds, one you type, a new one with default folders, or none. Only the folder mapping is recorded. |
-| 13 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), the agents board (tool paths, Tern plugin), docker-ops (package, launch commands, keep-list, no second personal copy), org words in this repo and every pass reference. A ✗ offers to go back to that step. |
-| 14 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `./omp` in this folder. |
+| 13 | Data sources | Only when your org repo has `datasources.yml`: shows its sites (main, DR, …) and databases, lets you override a value on this machine, offers `pass insert` for each password path pass doesn't have yet (or lists the commands to run later when pass isn't set up), then writes `~/.agent-workspace/datasources/` for project scripts (see [Data sources](#data-sources)). |
+| 14 | Verify | ✓/✗ for tools, orgs, projects, agents, vault folders, delegation (loader, Tern plugin, launch commands), the agents board (tool paths, Tern plugin), docker-ops (package, launch commands, keep-list, no second personal copy), org words in this repo, every pass reference and the data sources (the org file is valid, the generated file is up to date, the library copy is current, pass has each password path; each site's probe is shown for information). A ✗ offers to go back to that step. |
+| 15 | Finish | Lists your agents with their launch commands and offers to start the **Main session**: `./omp` in this folder. |
 
 **Resume:** progress is saved after each step. If you stop (Ctrl+C), close the terminal or a step fails, the next `./setup` offers *Resume at &lt;step&gt;*. On a finished workspace it offers *Change one step*, *Go through all steps again* (keeps everything set up) or *Launch the Main session*.
 
@@ -74,6 +75,33 @@ Secrets go to pass. When the wizard adds an MCP server, every token or key becom
 
 Without pass (or before `pass init <gpg-id>`), the wizard warns on every run and uses environment variable names instead. Provider sign-in stays with `omp login`, which keeps its own credentials.
 
+## Data sources
+
+An org can declare its databases once in `orgs/<org>/datasources.yml` (see `core/templates/org/datasources.example.yml`): the sites it runs (for example `main` and `dr`, reached through different VPNs), one probe per site, and per database the host on each site, the database name, the account and the pass path of its password. The wizard writes `~/.agent-workspace/datasources/<org>.env` and `datasource.sh` next to it. A project script (in bash) then asks for an endpoint:
+
+```bash
+DS="$HOME/.agent-workspace/datasources/datasource.sh"
+if [ -f "$DS" ]; then
+    source "$DS"
+    ds_resolve ledger acme || exit $?                  # refused: nothing answers, or no host on this site; never fall back
+    PASSWORD="$(ds_password ledger acme)" || exit $?   # from pass; exits 4 if the lookup fails
+    # use "$DS_HOST" "$DS_PORT" "$DS_DB" "$DS_USER" "$PASSWORD"
+else
+    : # agent-workspace not installed: use the project's own settings
+fi
+```
+
+The site is detected at query time: the first site, in the declared order, whose probe answers. `DB_SITE=<site>` forces one. When no site answers, or the site has no host for that database, nothing runs. Project scripts pass their org; `DS_ORG_DEFAULT` is for your own shell. Your own overrides stay in `~/.agent-workspace/datasources.local.yml`.
+
+| Exit | Meaning |
+|---|---|
+| 1 | The generated env file is missing |
+| 2 | Unknown data source or unknown `DB_SITE`, several orgs and no `DS_ORG_DEFAULT`, or (`ds_password`) the data source has no password path |
+| 3 | No site answers, the chosen site has no host for it, or `nc` is not installed |
+| 4 | The password lookup in pass failed |
+
+The answer is cached for 60 s. After switching VPN, run `bash -c 'source ~/.agent-workspace/datasources/datasource.sh && ds_forget'` (with several orgs: `ds_forget <org>` for each), or set `DB_SITE=<site>` (no cache), or wait 60 s.
+
 ## Commands
 
 | Command | Does |
@@ -87,6 +115,7 @@ Without pass (or before `pass init <gpg-id>`), the wizard warns on every run and
 | `./setup delegation on` / `off` / `show` | Lets Main hand work to project agents (adds the delegation extension to every agent launch); `show` lists the checks |
 | `./setup worklog on` / `off` / `show` | Agents end each reply with `status: done\|waiting\|working · next: …`, which the board's Sessions view shows as the agent's own status (adds the worklog extension to every agent launch); `show` lists the checks |
 | `./setup dashboard on` / `off` / `show` | Turns the agents board on (records the paths of bun, omp and tern in `~/.agent-workspace/dashboard/config.json`; prints the `tern plugin link` command) or off; `show` lists the checks |
+| `./setup datasources [show\|regen\|status]` | Run the data-source step; show the merged view; rewrite the generated files after a `git pull` of the org repo; say which site answers now |
 | `./setup routing show` / `set <role> <provider/model>…` / `limits <short%> <week%>` / `router workspace\|own [--own <name>…]` / `off` | Shows your providers' usage and the routing (including which router project agents use); sets the models per omp model role for usage-based routing; picks the subagent router (regenerates the agents) |
 | `./setup verify` | Checks everything on disk, including pass references |
 

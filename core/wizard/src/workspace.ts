@@ -18,7 +18,7 @@ export interface Workspace {
   delegation?: "on" | "off" | boolean;
   /** Agents end each final reply with a `status: … · next: …` line for the agents board. Absent = off. */
   worklog?: "on" | "off" | boolean;
-  /** Wizard progress (see progress.ts); ./setup subcommands never change it. */
+  /** Wizard progress (see progress.ts); ./setup subcommands other than ./setup datasources never change it. */
   setup?: { done: string[]; finished: boolean };
 }
 
