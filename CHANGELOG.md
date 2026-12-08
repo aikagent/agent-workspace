@@ -1,20 +1,20 @@
 # Changelog
 
-## Unreleased
+## v0.3.0 — 2026-12-08
 
-### Data sources
+### Data sources (#19)
 - An org can declare its database sites (main, DR, …) and endpoints once in `datasources.yml`; see `core/templates/org/datasources.example.yml`.
 - A wizard step after the vault, only when the org has `datasources.yml`, and `./setup datasources` (or `regen`, without questions) write `~/.agent-workspace/datasources/`; `show` and `status` only print.
 - Project scripts source `datasource.sh` and call `ds_resolve` and `ds_password` to reach the site that answers now; `DB_SITE` forces one; a refusal exits 1-4.
 - `./setup verify` checks the org file, the generated files, the library copy and the pass entries, and lists which site answers.
 
-### Agents board
+### Agents board (#17, #18)
 - Sessions view: every workspace session, open or closed, with a work status, the recap's next step, jump or resume, done marks and on-demand classify.
 - `./omp` launcher: Main and hand-run sessions are stored in `~/.agent-workspace/sessions/`; role launches add `--session-dir` there, and delegation reuses it. Regenerate existing agents once so hand-started agents use it too (`./setup verify` lists them); delegation adds the folder itself for agents not regenerated yet, so delegated agents keep resuming their last session after a plain `git pull`.
 - `./setup worklog on|off|show`: agents end each reply with a status line the board reads.
 - The collector no longer stops on a stray file (such as omp's `.project-move.lock`) next to the session folders.
 
-### One docker-ops agent in the workspace
+### One docker-ops agent in the workspace (#16)
 - The `docker-ops` agent and its `docker-compose-ops` skill ship in `core/adapters/agent/omp/docker-ops/`. Every agent launch loads them with `omp -e`; the Main session gets them through `.omp/agents/` and `.omp/skills/`. Existing agents pick it up when regenerated: `./setup role add <org>/<project> <role>` for each (`./setup verify` lists the ones still missing it).
 - The agent keeps every action it had (lifecycle, NEEDS PARENT handoff, worktree overrides, keep-list, maintenance) and adds: read-only diagnosis first, fixes in Docker never in the repo, overrides under `~/.config/docker-overrides/<project>/`, a check for vanished overrides before `compose up`, and no escalating an approved command (e.g. to `kill -9`) without a new go-ahead.
 - The skill adds the parallel test run, memory-pressure, healthcheck-leak and missing-restart-policy gotchas; `compose-ops.sh doctor` no longer writes a temporary file into the repo.
@@ -23,6 +23,10 @@
 - Fix: the org-word check no longer crashes on a tracked link to a folder (`EISDIR`).
 - The Main session prompts for destructive Docker commands through a committed `.omp/config.yml` (Docker only, so docker-ops run from Main can still stop and restart freely).
 - Org Docker notes reach docker-ops from any folder: `./setup verify` links each `orgs/<org>/rules/docker.md` into `~/.agent-workspace/docker/org-rules/<org>.md`.
+
+### Docs (#14, #15)
+- Guide: tighter limits section and the org template's skills line.
+- README status for v0.2.x.
 
 ## v0.2.2 — 2026-11-30
 
