@@ -386,35 +386,56 @@ cd agent-workspace
   </section>
 
   <section class="area enter" id="s7c">
-    <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6M15 13h2"/></svg>Agents board</span><h2>Every agent on one screen</h2><p class="alead">A live tab in Tern, opened from the palette as <b>Agents board</b> (and when Tern starts): every omp agent on this machine, what it is doing, the subagents and delegations under it, and how much of each provider's limits is left. Turn it on in the wizard or with <code>./setup dashboard on</code>.</p></div>
-      <div class="astats"><div><b>3</b><span><span class="lamp on"></span>views</span></div><div><b>5 s</b><span><span class="lamp fm"></span>refresh</span></div></div></div>
+    <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6M15 13h2"/></svg>Agents board</span><h2>Every agent on one screen</h2><p class="alead">A live tab in Tern, opened from the palette as <b>Agents board</b> (and when Tern starts): every omp agent on this machine, what it is doing, the subagents and delegations under it, every workspace session and what it waits for, and how much of each provider's limits is left. Turn it on in the wizard or with <code>./setup dashboard on</code>.</p></div>
+      <div class="astats"><div><b>4</b><span><span class="lamp on"></span>views</span></div><div><b>5 s</b><span><span class="lamp fm"></span>refresh</span></div></div></div>
     <img class="shot" src="images/agents-board-table.png" alt="The agents board table view: agents grouped by project with subagents and delegations, alerts, provider limits and routing" loading="lazy">
     <p class="cap">Table view with an agent selected and a routing change waiting for CONFIRM. Sample data.</p>
     <div class="cols">
       <div class="col"><div class="colh"><h3><span class="lamp on"></span>See</h3></div><div class="cards">
         <div class="card"><div class="ctitle">Table and cards</div><div class="cbody">Per agent: project and role, state (working, waiting for you, idle), last message, subagents with type and model, open delegations. Group by project or by state.</div></div>
         <div class="card"><div class="ctitle">Roles and types</div><div class="cbody">Your roles and where they are staffed, every subagent type with its runs in the last 7 days, and a timeline of the last two hours.</div></div>
+        <div class="card"><div class="ctitle">Sessions</div><div class="cbody">Every omp session started from the workspace in the last 1, 7 or 30 days, open or closed: needs you now, waiting on you, agent says done, working. Longest waiting first, each with the next step from its latest recap.</div></div>
       </div></div>
       <div class="col"><div class="colh"><h3><span class="lamp am"></span>Notice</h3></div><div class="cards">
         <div class="card"><div class="ctitle">Alerts</div><div class="cbody">An agent waiting for you, a subagent running over 20 minutes, one omp session open in two panes, a provider near or past its skip threshold.</div></div>
         <div class="card"><div class="ctitle">Provider limits</div><div class="cbody">One meter per window with the skip threshold and an even-pace mark, so you see a limit coming before the router skips it.</div></div>
+        <div class="card"><div class="ctitle">Worklog</div><div class="cbody">With <code>./setup worklog on</code>, agents end each reply with <code>status: done | waiting | working · next: …</code>, and the Sessions view shows that as the agent's own status.</div></div>
       </div></div>
       <div class="col"><div class="colh"><h3><span class="lamp fm"></span>Act</h3></div><div class="cards">
         <div class="card"><div class="ctitle">Focus or start</div><div class="cbody">Click an agent to see its details; <i>focus</i> jumps to its pane, and an agent that is not running starts in a new tab from its <code>agent.yml</code>.</div></div>
         <div class="card"><div class="ctitle">Routing limits</div><div class="cbody">Change the skip thresholds; <i>Save</i> shows the exact command and runs <code>./setup routing limits</code> only after <i>Confirm</i>.</div></div>
+        <div class="card"><div class="ctitle">Work through sessions</div><div class="cbody"><i>focus</i> jumps to an open session, <i>resume</i> opens a closed one in a new tab, <i>done</i> hides it until you send it a new prompt, <i>next waiting</i> jumps to the one that has waited longest, and <i>classify</i> asks your <code>@smol</code> model to sort a recap (only when clicked).</div></div>
       </div></div>
     </div>
     <div class="shots">
       <figure><img class="shot" src="images/agents-board-cards.png" alt="Cards view: one card per agent with its model, question or last message, subagents and delegations" loading="lazy"><figcaption class="cap">Cards</figcaption></figure>
       <figure><img class="shot" src="images/agents-board-roles.png" alt="Roles and types view with a two-hour subagent timeline" loading="lazy"><figcaption class="cap">Roles and types</figcaption></figure>
     </div>
-    <div class="dnote">The board only reads, apart from <i>Save</i>, <i>focus</i> and <i>start</i>. Logs and caches stay in <code>~/.agent-workspace/dashboard/</code>.</div>
+    <div class="dnote">The board only reads, apart from <i>Save</i>, <i>focus</i>, <i>start</i> and <i>resume</i>; <i>Save</i> is the only workspace setting it changes. Logs, caches, done marks and classify results stay in <code>~/.agent-workspace/dashboard/</code>. Sessions started with <code>./omp</code> live in <code>~/.agent-workspace/sessions/</code>; omp's own picker no longer lists them, the board does.</div>
+  </section>
+
+  <section class="area enter" id="s7d">
+    <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="9" rx="1.5"/><path d="M6 10V6h4v4M10 10V6h4v4M14 10V6h4v4"/></svg>Docker</span><h2>One docker-ops agent for every project</h2><p class="alead">Agents hand Docker and Docker Compose work to a single <code>docker-ops</code> agent: start, stop, rebuild, logs, isolated test runs, worktree stacks, keep-list cleanup, and read-only diagnosis of memory, healthcheck and restart problems.</p></div></div>
+    <div class="cols">
+      <div class="col"><div class="colh"><h3><span class="lamp on"></span>Where it comes from</h3></div><div class="cards"><div class="card"><div class="cbody">It ships in <code>core/adapters/agent/omp/docker-ops/</code> with its <code>docker-compose-ops</code> skill. Every agent launch loads it; the Main session gets it from <code>.omp/agents/</code> and <code>.omp/skills/</code>. Agents generated before v0.3.0 pick it up with <code>./setup role add</code>.</div></div></div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp am"></span>How it behaves</h3></div><div class="cards"><div class="card"><div class="cbody">Diagnoses read-only first and fixes in Docker, never in the repo. Overrides go under <code>~/.config/docker-overrides/&lt;project&gt;/</code>. Destructive commands ask you, and an approved command is never escalated without a new go-ahead.</div></div></div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp fm"></span>Your settings</h3></div><div class="cards"><div class="card"><div class="cbody">Keep-list, read before any cleanup: <code>~/.agent-workspace/docker/keep.yml</code>; projects, containers and images listed there are never stopped, removed or pruned. Org notes: <code>orgs/&lt;org&gt;/rules/docker.md</code>, linked for it by <code>./setup verify</code>, which also flags a personal copy of the agent that is not a link.</div></div></div></div>
+    </div>
+  </section>
+
+  <section class="area enter" id="s7e">
+    <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>Data sources</span><h2>Databases on every site, found at query time</h2><p class="alead">An org declares its databases once in <code>orgs/&lt;org&gt;/datasources.yml</code>: the sites it runs (for example <code>main</code> and <code>dr</code>, reached through different VPNs), one probe per site, and per database the host on each site, the database, the account and the pass path of its password. See <code>core/templates/org/datasources.example.yml</code>.</p></div></div>
+    <div class="cols">
+      <div class="col"><div class="colh"><h3><span class="lamp on"></span>Set up</h3></div><div class="cards"><div class="card"><div class="cbody">The wizard's Data sources step (only when the org has the file), or <code>./setup datasources</code>, writes <code>~/.agent-workspace/datasources/&lt;org&gt;.env</code> and <code>datasource.sh</code>. Override a value for this machine only in <code>~/.agent-workspace/datasources.local.yml</code>.</div></div></div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp fm"></span>Use in scripts</h3></div><div class="cards"><div class="card"><div class="cbody">Source <code>datasource.sh</code> and call <code>ds_resolve &lt;name&gt;</code>: it exports host, port, database and account for the first site whose probe answers. <code>DB_SITE=&lt;site&gt;</code> forces one; <code>ds_password</code> reads from pass.</div></div></div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp am"></span>Never guesses</h3></div><div class="cards"><div class="card"><div class="cbody">It refuses instead: 1 nothing generated, 2 unknown database or site, 3 no site answers or no host on that site, 4 password lookup failed. <code>./setup datasources status</code> shows which site answers now; <code>./setup verify</code> checks the files and pass entries.</div></div></div></div>
+    </div>
   </section>
 
   <section class="area enter" id="s8">
     <div class="ahead"><div><span class="plate"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg>Daily use</span><h2>Start working</h2><p class="alead">The Main session is your entry point; project agents are where the work happens.</p></div></div>
     <div class="cols">
-      <div class="col"><div class="colh"><h3><span class="lamp on"></span>Main session</h3></div><div class="cards"><div class="card"><div class="cbody">Run <code>omp</code> in the workspace folder. It follows the workflow rules in <code>AGENTS.md</code>.</div></div></div></div>
+      <div class="col"><div class="colh"><h3><span class="lamp on"></span>Main session</h3></div><div class="cards"><div class="card"><div class="cbody">Run <code>./omp</code> in the workspace folder: omp with its sessions kept in <code>~/.agent-workspace/sessions/main/</code>, where the board's Sessions view finds them. It follows the workflow rules in <code>AGENTS.md</code>.</div></div></div></div>
       <div class="col"><div class="colh"><h3><span class="lamp fm"></span>A project agent</h3></div><div class="cards"><div class="card"><div class="cbody">With delegation on, ask Main to delegate. Or copy its launch command from <code>agents/&lt;org&gt;/&lt;project&gt;/&lt;role&gt;/agent.yml</code> (<code>launch.omp</code>) and run it in a terminal tab.</div></div></div></div>
       <div class="col"><div class="colh"><h3><span class="lamp am"></span>Keep it healthy</h3></div><div class="cards"><div class="card"><div class="cbody"><code>./setup verify</code> after changes; <code>./setup</code> → Change one step to add a project or agent; <code>git pull</code> for tool updates (dependencies refresh on the next run).</div></div></div></div>
     </div>
@@ -429,6 +450,7 @@ cd agent-workspace
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup routing show | set | limits | router | off</code></div></div></div><div class="row-api">Usage-based model routing; <code>router workspace | own</code> picks who routes project agents' subagents when you have a router of your own.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup delegation on | off | show</code></div></div></div><div class="row-api">Main → project agent delegation: launch commands, Tern plugin, state.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup dashboard on | off | show</code></div></div></div><div class="row-api">The agents board: recorded tool paths, Tern plugin, state.</div></div>
+        <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup worklog on | off | show</code></div></div></div><div class="row-api">Agents end each reply with a status line the board's Sessions view reads.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup datasources [show | regen | status]</code></div></div></div><div class="row-api">The data-source step; the merged view; rewrite the generated files; which site answers now.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>./setup verify</code></div></div></div><div class="row-api">Check everything on disk, including pass references.</div></div>
       </div></div>
@@ -445,6 +467,8 @@ cd agent-workspace
         <div class="row"><div class="row-id"><div><div class="row-name"><code>mcp/allow.yml</code>, <code>mcp/block.yml</code></div></div></div><div class="row-api">MCP servers roles may use, and ones never offered (globs allowed).</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>denywords.txt</code></div></div></div><div class="row-api">Words that must never appear in this public repo; <code>./setup verify</code> checks them.</div></div>
         <div class="row"><div class="row-id"><div><div class="row-name"><code>destructive-commands.yml</code></div></div></div><div class="row-api">Optional: command patterns for your own tools (e.g. your code host's CLI) that agents must ask about; added to the core list, never replacing it.</div></div>
+        <div class="row"><div class="row-id"><div><div class="row-name"><code>datasources.yml</code></div></div></div><div class="row-api">Optional: your database sites and databases, with pass paths only; see Data sources.</div></div>
+        <div class="row"><div class="row-id"><div><div class="row-name"><code>rules/docker.md</code></div></div></div><div class="row-api">Optional: Docker notes for your projects that the docker-ops agent reads from any folder.</div></div>
       </div></div>
     <div class="dnote"><b>Not covered yet</b><ul>
       <li><span>Delegation and the agents board need Tern; with another terminal, start project agents by hand from their launch command.</span></li>
@@ -467,6 +491,8 @@ cd agent-workspace
   <a href="#s7"><svg viewBox="0 0 24 24"><path d="M4 18c4 0 4-12 8-12s4 12 8 12"/></svg><span>Routing</span></a>
   <a href="#s7b"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/></svg><span>Delegation</span></a>
   <a href="#s7c"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h3M8 16h6M15 13h2"/></svg><span>Board</span></a>
+  <a href="#s7d"><svg viewBox="0 0 24 24"><rect x="3" y="10" width="18" height="9" rx="1.5"/><path d="M6 10V6h4v4M10 10V6h4v4M14 10V6h4v4"/></svg><span>Docker</span></a>
+  <a href="#s7e"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/></svg><span>Data</span></a>
   <a href="#s8"><svg viewBox="0 0 24 24"><path d="M5 3l14 9-14 9z"/></svg><span>Daily use</span></a>
   <a href="#s9"><svg viewBox="0 0 24 24"><path d="M3 21h18M5 21V8l7-5 7 5v13"/></svg><span>Org repo</span></a>
 </nav>
