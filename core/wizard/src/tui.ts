@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, 
 import { join, relative, resolve } from "node:path";
 import { readOrgProjects, runImport, scanSource, type Entry } from "./importer";
 import { addToOmp, scanServers, toOmp } from "./mcp";
-import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, login, modelRoles, pluginExtensionEntries, proposeRouting, smoke, usage, usageLines, type Runner } from "./omp";
+import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, isJev, jevUsable, judgeChecks, JEV_JUDGE, login, modelRoles, pluginExtensionEntries, proposeRouting, setJevJudge, smoke, usage, usageLines, type Runner } from "./omp";
 import { dashboardChecks, dashboardEnabled, dashboardOff, dashboardOn, ternLinkArgs as dashboardLinkArgs, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkArgs, ternLinkCommand } from "./delegation";
 import { datasourcesChecks, loadDataSources, localFile, missingPassPaths, orgsWithDataSources, overrideError, setOverride, showLines, writeGenerated, type DataSources } from "./datasources";
@@ -404,6 +404,16 @@ async function mcp(ctx: Ctx): Promise<void> {
 }
 
 async function routing(ctx: Ctx): Promise<void> {
+  // Asked, never assumed: jev is a paid OpenRouter model. Skipped when jev is already the judge and usable.
+  if (!(isJev(modelRoles(ctx.run, ctx.root).judge ?? "") && jevUsable(ctx.run, ctx.root))) {
+    p.log.info(`omp's judge model ranks find results and runs judged rules. omp is tuned for TypeSafe jev (${JEV_JUDGE}), a paid OpenRouter model.`);
+    if (answer(await p.confirm({ message: "Use TypeSafe jev as your omp judge model? (needs an OpenRouter account: omp opens OpenRouter's sign-in in your browser; sets modelRoles.judge in ~/.omp/agent/config.yml, other roles kept)", initialValue: false }))) {
+      if (!jevUsable(ctx.run, ctx.root)) login(ctx.run, ctx.root, "openrouter");
+      if (!jevUsable(ctx.run, ctx.root)) p.log.warn("OpenRouter is not signed in yet, so the judge is unchanged; run omp login openrouter, then ./setup routing");
+      else if (setJevJudge(ctx.run, ctx.root)) p.log.success("Judge set to TypeSafe jev");
+      else p.log.warn(`That failed; set it by hand: omp config set modelRoles '{…, "judge": "${JEV_JUDGE}"}'`);
+    }
+  }
   const reports = usage(ctx.run, ctx.root);
   if (reports?.length) {
     p.note(Object.entries(usageLines(reports)).map(([k, v]) => `${k}: ${v.join(", ")}`).join("\n"), "Usage per provider");
@@ -622,7 +632,7 @@ async function datasources(ctx: Ctx): Promise<void> {
 
 async function verifyScreen(ctx: Ctx): Promise<void> {
   for (;;) {
-    const checks = [...verify(ctx.root), ...delegationChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dashboardChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dockerChecks(ctx.root, ctx.core, ctx.home), ...passChecks(ctx.home, process.env), ...datasourcesChecks(ctx.root, ctx.core, ctx.home, process.env)];
+    const checks = [...verify(ctx.root), ...(usesOmp(ctx) ? judgeChecks(ctx.run, ctx.root) : []), ...delegationChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dashboardChecks(ctx.root, ctx.core, ctx.home, ctx.run), ...dockerChecks(ctx.root, ctx.core, ctx.home), ...passChecks(ctx.home, process.env), ...datasourcesChecks(ctx.root, ctx.core, ctx.home, process.env)];
     p.note(checks.map((c) => `${c.ok ? "✓" : "✗"} ${c.check}${c.ok || !c.detail ? "" : ` — ${c.detail}`}`).join("\n"), "Verify");
     if (checks.every((c) => c.ok)) return;
     const back = answer(

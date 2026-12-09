@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { catalog, draft, modelRoles, pluginExtensionEntries, proposeRouting, usageLines, type Runner } from "../src/omp";
+import { catalog, draft, JEV_JUDGE, jevUsable, judgeChecks, login, modelRoles, pluginExtensionEntries, proposeRouting, setJevJudge, usageLines, type Runner } from "../src/omp";
 
 const CORE = "/tool/core";
 const calls: { cmd: string; args: string[]; cwd: string }[] = [];
@@ -79,5 +79,64 @@ describe("usageLines", () => {
       { provider: "a", limits: [meter("5h", 0.9)] },
     ];
     expect(usageLines(reports)).toEqual({ a: ["5h: 12%", "7d (big only): 4%", "plan: 50%"], "a (account 2)": ["5h: 90%"] });
+  });
+});
+
+describe("the judge model", () => {
+  const list = (roles: Record<string, string>) => `  modelRoles = ${JSON.stringify(roles)} (record)\n`;
+  // omp lists a provider's judge models only once that provider has a key.
+  const judges = (...selectors: string[]) => JSON.stringify({ models: selectors.map((selector) => ({ provider: selector.split("/")[0], kind: "judge", selector })) });
+  const omp =
+    (roles: Record<string, string>, listed: string): Runner =>
+    (cmd, args, opts) => (calls.push({ cmd, args, cwd: opts.cwd }), { status: 0, stdout: args[0] === "models" ? listed : list(roles) });
+  const withKey = judges("openrouter/~typesafe/jev-latest", "openrouter/typesafe/jev-1.14");
+
+  test("passes when the judge is jev and jev is usable", () => {
+    expect(judgeChecks(omp({ judge: "openrouter/~typesafe/jev-latest" }, withKey), "/r")[0].ok).toBe(true);
+  });
+
+  test("a pinned jev version counts as jev", () => {
+    expect(judgeChecks(omp({ judge: "openrouter/typesafe/jev-1.14" }, withKey), "/r")[0].ok).toBe(true);
+  });
+
+  test("no judge passes: jev is optional, the routing step offers it", () => {
+    const [c] = judgeChecks(omp({ default: "a/big" }, withKey), "/r");
+    expect(c.ok).toBe(true);
+    expect(c.check).toContain("./setup routing");
+  });
+
+  test("fails when the judge is jev but omp has no OpenRouter key", () => {
+    const [c] = judgeChecks(omp({ judge: "openrouter/~typesafe/jev-latest" }, judges()), "/r");
+    expect(c.ok).toBe(false);
+    expect(c.detail).toContain("omp login openrouter");
+  });
+
+  test("another judge the engineer chose passes", () => {
+    expect(judgeChecks(omp({ judge: "a/small" }, judges("a/small")), "/r")[0].ok).toBe(true);
+  });
+
+  test("jev is usable only when omp lists a jev judge model", () => {
+    expect(jevUsable(omp({}, withKey), "/r")).toBe(true);
+    expect(jevUsable(omp({}, judges("a/small")), "/r")).toBe(false);
+    expect(jevUsable(omp({}, "not json"), "/r")).toBe(false);
+  });
+
+  test("setting jev keeps the global roles and never copies project or overlay roles into them", () => {
+    calls.length = 0;
+    const layered: Runner = (cmd, args, opts) => (
+      calls.push({ cmd, args, cwd: opts.cwd }),
+      { status: 0, stdout: args.includes("--scope") ? list({ default: "a/big" }) : list({ default: "a/big", task: "project/mid" }) }
+    );
+    setJevJudge(layered, "/r");
+    const set = calls.find((c) => c.args[1] === "set");
+    expect(set?.args).toEqual(["config", "set", "modelRoles", JSON.stringify({ default: "a/big", judge: JEV_JUDGE })]);
+  });
+
+  test("login can go straight to one provider, with the terminal handed to omp", () => {
+    calls.length = 0;
+    const inherit: (boolean | undefined)[] = [];
+    login((cmd, args, opts) => (calls.push({ cmd, args, cwd: opts.cwd }), inherit.push(opts.inherit), { status: 0, stdout: "" }), "/r", "openrouter");
+    expect(calls[0].args).toEqual(["login", "openrouter"]);
+    expect(inherit[0]).toBe(true);
   });
 });
