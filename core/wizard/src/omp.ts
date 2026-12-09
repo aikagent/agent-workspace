@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { UsageReport } from "../../adapters/agent/omp/usage-router/route";
+import type { Check } from "./workspace";
 
 /** Runs a command; injectable so the wizard's omp calls can be tested offline. */
 export type Runner = (
@@ -19,8 +20,9 @@ export const spawnRunner: Runner = (cmd, args, { cwd, inherit, timeoutMs }) => {
 export const smoke = (run: Runner, cwd: string): boolean =>
   run("omp", ["-p", "--no-session", "Reply with exactly: OK"], { cwd, timeoutMs: 120_000 }).status === 0;
 
-/** omp's own provider picker and login flow, with the terminal handed over. */
-export const login = (run: Runner, cwd: string): void => void run("omp", ["login"], { cwd, inherit: true });
+/** omp's own provider picker and login flow (or one provider's), with the terminal handed over; omp stores the key, never the wizard. */
+export const login = (run: Runner, cwd: string, provider?: string): void =>
+  void run("omp", provider ? ["login", provider] : ["login"], { cwd, inherit: true });
 
 export function usage(run: Runner, cwd: string): UsageReport[] | undefined {
   const r = run("omp", ["usage", "--json"], { cwd, timeoutMs: 30_000 });
@@ -85,14 +87,43 @@ export function hasOwnRouting(run: Runner, cwd: string, agentDir: string): boole
   return (chains !== undefined && chains !== "{}") || (existsSync(ext) && readdirSync(ext).some((d) => d.includes("router")));
 }
 
-/** The engineer's current model per role (e.g. default, task, slow, smol), from `omp config list`. */
-export function modelRoles(run: Runner, cwd: string): Record<string, string> {
-  const json = run("omp", ["config", "list"], { cwd }).stdout.match(/^\s*modelRoles = (\{.*\})/m)?.[1];
+/** The engineer's model per role (e.g. default, task, slow, smol), from `omp config list`: effective by default, or only what the global config.yml sets. */
+export function modelRoles(run: Runner, cwd: string, scope?: "global"): Record<string, string> {
+  const json = run("omp", ["config", "list", ...(scope ? ["--scope", scope] : [])], { cwd }).stdout.match(/^\s*modelRoles = (\{.*\})/m)?.[1];
   try {
     return json ? JSON.parse(json) : {};
   } catch {
     return {};
   }
+}
+
+/** omp's judge role drives `find` ranking, judged rules and chart choices; TypeSafe jev is the model it is tuned for. */
+export const JEV_JUDGE = "openrouter/~typesafe/jev-latest";
+export const isJev = (selector: string) => /typesafe\/jev/.test(selector);
+
+/** True when omp can run jev: it lists a provider's judge models only once that provider (OpenRouter) has a key. */
+export function jevUsable(run: Runner, cwd: string): boolean {
+  try {
+    const models: { selector?: string }[] = JSON.parse(run("omp", ["models", "--kind", "judge", "--json"], { cwd, timeoutMs: 30_000 }).stdout).models ?? [];
+    return models.some((m) => isJev(m.selector ?? ""));
+  } catch {
+    return false;
+  }
+}
+
+/** Verify: jev is optional (the routing step asks); a jev judge must have its OpenRouter key. Another judge, or none, passes. */
+export function judgeChecks(run: Runner, cwd: string): Check[] {
+  const judge = modelRoles(run, cwd).judge;
+  if (!judge) return [{ check: "judge model: omp default (TypeSafe jev is offered in ./setup routing)", ok: true }];
+  if (!isJev(judge)) return [{ check: `judge model set (${judge}; omp is tuned for TypeSafe jev)`, ok: true }];
+  return [{ check: "judge model set (TypeSafe jev)", ok: jevUsable(run, cwd), detail: "jev needs an OpenRouter key: run omp login openrouter" }];
+}
+
+/** Sets the judge role to jev; `omp config set` replaces the whole modelRoles record, so the other roles are written back unchanged. */
+export function setJevJudge(run: Runner, cwd: string): boolean {
+  // Global roles only: the effective list also holds project and overlay roles, which must not be copied into config.yml.
+  const roles = { ...modelRoles(run, cwd, "global"), judge: JEV_JUDGE };
+  return run("omp", ["config", "set", "modelRoles", JSON.stringify(roles)], { cwd }).status === 0;
 }
 
 /** Chat models omp can use, as provider → selectors, from `omp models --json`. */
