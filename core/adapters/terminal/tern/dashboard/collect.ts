@@ -12,6 +12,7 @@ import { dupes, parseLsof, parsePs, roleKeyOf, sessionOf } from "./lib/panes";
 import { readRegistry } from "./lib/registry";
 import { parseSession, type SessionInfo } from "./lib/session";
 import { ls, readJson, scanSessions } from "./lib/sessions";
+import { judgeOf } from "./lib/judge";
 import type { Facts } from "./lib/worklog";
 
 const arg = (name: string) => {
@@ -186,7 +187,9 @@ const agentTypes = [...new Set([...agentDefs.map((d) => d.name), ...usage.keys()
 
 const routingFile = join(WS, "agents", "routing.json");
 const r = existsSync(routingFile) ? json(readFileSync(routingFile, "utf8")) : undefined;
-const routing = { on: !!r, short: r?.short ?? 95, week: r?.week ?? 80, roles: r?.roles ?? {} };
+// The judge is an omp model role, not a routed one; read as Main sees it (the workspace root's effective config).
+const judge = judgeOf(spawnSync(OMP, ["config", "list"], { cwd: WS, encoding: "utf8" }).stdout ?? "");
+const routing = { on: !!r, short: r?.short ?? 95, week: r?.week ?? 80, roles: r?.roles ?? {}, judge };
 
 const allSubs = Object.values(panes).flatMap((p) => p.subs);
 const today = {

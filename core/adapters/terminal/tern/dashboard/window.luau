@@ -744,6 +744,9 @@ local function view(cx: any): any
 		table.insert(roles, el("div", "awb-dl", nil, { span("v", "task "), span("k", "not set · omp default") }))
 		table.insert(roles, el("div", "awb-dl", nil, { span("v", "slow "), span("k", "not set · omp default") }))
 	end
+	-- The judge is an omp model role (find ranking, judged rules), not routed; shown here beside the routed roles.
+	table.insert(roles, span("awb-rsub", "judge model (omp role, not routed)"))
+	table.insert(roles, el("div", "awb-dl", nil, { span("v", "judge "), span("k", r.judge or "not set · omp default") }))
 	local today = (col and col.today) or {}
 	local rail = el("div", "awb-rail", nil, {
 		el("div", "awb-rhead", nil, { span("awb-rtitle", "PROVIDER LIMITS"), span("awb-rmeta", "↻ 60s") }),
