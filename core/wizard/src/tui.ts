@@ -3,7 +3,7 @@
  * importer.ts and progress.ts. Progress is saved after each step, so an interrupted setup resumes where it stopped.
  */
 import * as p from "@clack/prompts";
-import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { readOrgProjects, runImport, scanSource, type Entry } from "./importer";
@@ -12,6 +12,7 @@ import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, isJev, jevUsable, judgeC
 import { dashboardChecks, dashboardEnabled, dashboardOff, dashboardOn, ternLinkArgs as dashboardLinkArgs, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkArgs, ternLinkCommand } from "./delegation";
 import { datasourcesChecks, loadDataSources, localFile, missingPassPaths, orgsWithDataSources, overrideError, setOverride, showLines, writeGenerated, type DataSources } from "./datasources";
+import { readModes, setMode } from "../../adapters/agent/omp/docker-ops/skills/docker-compose-ops/scripts/reaper";
 import { budgetFile, budgetUnset, dockerChecks, localContexts, seedBudgets, writeBudget } from "./docker";
 import { passChecks, passStore } from "./pass";
 import { STEPS, loadProgress, markDone, nextStep, restart, type Step } from "./progress";
@@ -687,7 +688,10 @@ async function docker(ctx: Ctx): Promise<void> {
     "Local containers",
   );
   // Rewriting it would drop budgets and ttl_days the engineer or docker-ops added since.
-  if (!budgetUnset(ctx.home)) return p.log.info(`${shown} is already set up; kept as it is (edit it directly to change it).`);
+  if (!budgetUnset(ctx.home)) {
+    p.log.info(`${shown} is already set up; kept as it is (edit it directly to change it).`);
+    return markStacks(ctx);
+  }
 
   const kube = ctx.run("kubectl", ["config", "view", "-o", "json"], { cwd: ctx.root, timeoutMs: 20000 });
   const contexts = kube.status === 0 ? localContexts(JSON.parse(kube.stdout || "{}")) : [];
@@ -720,12 +724,63 @@ async function docker(ctx: Ctx): Promise<void> {
     }
   }
 
-  writeBudget(ctx.home, join(ctx.core, "adapters", "agent", "omp", "docker-ops", "budget.template.yml"), { reserve_mib: Number(reserve), kube_context, budgets });
+  const reaper = answer(
+    await p.confirm({
+      message: "Turn the reaper on? It stops stacks marked ephemeral 10 minutes after no session uses them (never keep or unmarked ones, never compose volumes). Off: it only reports.",
+      initialValue: false,
+    }),
+  );
+
+  writeBudget(ctx.home, join(ctx.core, "adapters", "agent", "omp", "docker-ops", "budget.template.yml"), { reserve_mib: Number(reserve), kube_context, budgets, reaper });
   p.log.success(`Wrote ${shown}`);
+  await markStacks(ctx);
   p.note(
     "The VM size is the engine's own setting, and changing it restarts every container: OrbStack `orb config set memory_mib <MiB>`, Colima `colima start --memory <GiB>`, Docker Desktop Settings → Resources.",
     "VM memory",
   );
+}
+
+/** Sessions started outside the workspace load the reaper only through a user loader in omp's own extensions folder. */
+async function offerUserLoader(ctx: Ctx): Promise<void> {
+  const entry = join(ctx.core, "adapters", "agent", "omp", "docker-ops", "index.ts");
+  const loader = join(ctx.home, ".omp", "agent", "extensions", "docker-ops.ts");
+  if (existsSync(loader) && readFileSync(loader, "utf8").includes(entry)) return;
+  if (existsSync(loader)) return p.log.warn(`${loader} exists but does not load ${entry}; left as it is.`);
+  const add = answer(await p.confirm({ message: `Load the reaper in omp sessions started outside the workspace too? (writes ${loader.replace(ctx.home, "~")})`, initialValue: true }));
+  if (!add) return;
+  mkdirSync(join(loader, ".."), { recursive: true });
+  writeFileSync(loader, `export { default } from ${JSON.stringify(entry)};\n`);
+  p.log.success(`Wrote ${loader.replace(ctx.home, "~")}`);
+}
+
+/** keep or ephemeral for each running stack that has no mode yet (modes.yml, read by the reaper). */
+async function markStacks(ctx: Ctx): Promise<void> {
+  const dir = join(ctx.home, ".agent-workspace", "docker");
+  await offerUserLoader(ctx);
+  const modes = readModes(dir);
+  const keepList = existsSync(join(dir, "keep.yml")) ? ((Bun.YAML.parse(readFileSync(join(dir, "keep.yml"), "utf8")) as { projects?: string[] } | null)?.projects ?? []) : [];
+  const ps = ctx.run("docker", ["ps", "--format", '{{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "io.kubernetes.pod.namespace"}}\t{{.Label "aw.mode"}}'], { cwd: ctx.root, timeoutMs: 20000 });
+  if (ps.status !== 0) return;
+  const labels: Record<string, string> = {};
+  for (const l of ps.stdout.split("\n").filter(Boolean)) {
+    const [n, proj, ns, label] = l.split("\t");
+    const s = proj || (ns ? `ns/${ns}` : `ctr/${n}`);
+    labels[s] = label === "keep" || !labels[s] ? (label ?? "") : labels[s];
+  }
+  const system = ["ns/kube-system", "ns/kube-public", "ns/kube-node-lease", "ns/default"];
+  const stacks = Object.keys(labels).filter((s) => !modes[s] && !keepList.includes(s) && !system.includes(s));
+  if (!stacks.length) return;
+  // nothing selected keeps everything: a stack is only ever made stoppable on purpose; a stack labelled ephemeral starts selected
+  const ephemeral = answer(
+    await p.multiselect({
+      message: "Which running stacks may the reaper stop once no session uses them? (the others are kept; space to toggle)",
+      options: stacks.map((s) => ({ value: s, label: s, ...(labels[s] ? { hint: `labelled ${labels[s]}` } : {}) })),
+      initialValues: stacks.filter((s) => labels[s] === "ephemeral"),
+      required: false,
+    }),
+  ) as string[];
+  for (const s of stacks) setMode(dir, s, ephemeral.includes(s) ? "ephemeral" : "keep");
+  p.log.success(`Marked ${ephemeral.length} ephemeral, ${stacks.length - ephemeral.length} keep in ${join(dir, "modes.yml").replace(ctx.home, "~")}`);
 }
 
 const SCREENS: Record<Step, (ctx: Ctx) => Promise<void>> = {

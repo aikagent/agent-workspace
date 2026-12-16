@@ -105,6 +105,31 @@ describe("the docker memory budget", () => {
   });
 });
 
+describe("the reaper loaders", () => {
+  test("the Main session loader is part of the workspace and points at the core package", () => {
+    const loader = join(CORE, "..", ".omp", "extensions", "docker-ops.ts");
+    expect(readFileSync(loader, "utf8")).toContain("core/adapters/agent/omp/docker-ops/index.ts");
+  });
+
+  test("sessions outside the workspace: with the reaper on, a missing user loader is reported with what to add", () => {
+    mkdirSync(join(home, ".agent-workspace", "docker"), { recursive: true });
+    writeFileSync(join(home, ".agent-workspace", "docker", "budget.yml"), "reserve_mib: 1024\nreaper: { enabled: true }\nbudgets: {}\n");
+    const c = find("reaper in sessions outside the workspace");
+    expect(c?.ok).toBe(false);
+    expect(c?.detail).toContain(join(PKG, "index.ts"));
+  });
+
+  test("with the reaper off, no user loader is needed", () => {
+    expect(find("reaper in sessions outside the workspace")?.ok).toBe(true);
+  });
+
+  test("a user loader that points at the package passes", () => {
+    mkdirSync(join(home, ".omp", "agent", "extensions"), { recursive: true });
+    writeFileSync(join(home, ".omp", "agent", "extensions", "docker-ops.ts"), `export { default } from ${JSON.stringify(join(PKG, "index.ts"))};\n`);
+    expect(find("reaper in sessions outside the workspace")?.ok).toBe(true);
+  });
+});
+
 describe("one docker-ops on the machine", () => {
   const ownAgent = () => join(home, ".omp", "agent", "agents", "docker-ops.md");
   const ownSkill = () => join(home, ".omp", "agent", "skills", "docker-compose-ops");

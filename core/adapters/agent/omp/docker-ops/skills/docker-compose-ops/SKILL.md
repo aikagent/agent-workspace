@@ -81,6 +81,10 @@ bun $B status              # what runs, charged against the VM
 bun $B check <stack>       # exit 1: no budget, or it does not fit
 bun $B watch <stack> 60    # exit 1: it restarted, or anything was OOM-killed
 bun $B expired             # stacks past ttl_days or running without a budget
+bun $B claim <stack>       # this omp process uses the stack (run right before a start)
+bun $B mode <stack> keep   # or ephemeral: what the reaper may do once no session uses it
+docker compose config --services | bun $B labels <project> ephemeral   # prints an -f override with the labels
+bun $B reap                # one reaper pass: what it did, or would do while reaper.enabled is false
 ```
 
 A stack is a compose project (`shop`), a Kubernetes namespace (`ns/shop-e2e`) or a
