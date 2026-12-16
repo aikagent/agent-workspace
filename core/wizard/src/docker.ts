@@ -1,27 +1,14 @@
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseMib, unitOf } from "../../adapters/agent/omp/docker-ops/skills/docker-compose-ops/scripts/budget";
+export { localContexts } from "../../adapters/agent/omp/docker-ops/skills/docker-compose-ops/scripts/reaper";
+import { dockerDir, settings } from "../../adapters/agent/omp/docker-ops/skills/docker-compose-ops/scripts/reaper";
 import { dockerOpsPackage, loadWorkspace, shq, type Check } from "./workspace";
 
 /** The engineer's keep-list; may be a link to a file they already keep elsewhere. */
 export const keepListFile = (home: string): string => join(home, ".agent-workspace", "docker", "keep.yml");
 /** The VM memory budget docker-ops admits stacks against. */
 export const budgetFile = (home: string): string => join(home, ".agent-workspace", "docker", "budget.yml");
-
-// shortcut: a cluster in a VM on a private IP (minikube's 192.168.49.2) is not offered, since it can't be told
-// apart from a LAN server; such a user types the context into budget.yml themselves.
-const LOCAL_HOSTS: Record<string, true> = { "127.0.0.1": true, localhost: true, "0.0.0.0": true, "[::1]": true, "kubernetes.docker.internal": true };
-
-/** Contexts of a `kubectl config view -o json` whose cluster server runs on this machine. */
-export function localContexts(kubeconfig: { clusters?: { name: string; cluster?: { server?: string } }[]; contexts?: { name: string; context?: { cluster?: string } }[] }): string[] {
-  const servers = new Map((kubeconfig.clusters ?? []).map((c) => [c.name, c.cluster?.server ?? ""]));
-  return (kubeconfig.contexts ?? [])
-    .filter((c) => {
-      const server = servers.get(c.context?.cluster ?? "");
-      return !!server && URL.canParse(server) && LOCAL_HOSTS[new URL(server).hostname] === true;
-    })
-    .map((c) => c.name);
-}
 
 /** Proposed budgets from `docker ps` (name, project, namespace) and `docker stats` (name, usage) lines: each stack's use, rounded up to 256 MiB. */
 export function seedBudgets(ps: string[], stats: string[]): Record<string, number> {
@@ -36,11 +23,12 @@ export function seedBudgets(ps: string[], stats: string[]): Record<string, numbe
 }
 
 /** Writes the budget file from the template, keeping its comments. */
-export function writeBudget(home: string, template: string, v: { reserve_mib: number; kube_context: string; budgets: Record<string, number> }): void {
+export function writeBudget(home: string, template: string, v: { reserve_mib: number; kube_context: string; budgets: Record<string, number>; reaper: boolean }): void {
   const entries = Object.entries(v.budgets).map(([k, mib]) => `  ${JSON.stringify(k)}: { memory_mib: ${mib} }`);
   const text = readFileSync(template, "utf8")
     .replace(/^reserve_mib: \d+/m, `reserve_mib: ${v.reserve_mib}`)
     .replace(/^kube_context: ""/m, `kube_context: ${JSON.stringify(v.kube_context)}`)
+    .replace(/^reaper: \{ enabled: false/m, `reaper: { enabled: ${v.reaper}`)
     .replace(/^budgets: \{\}/m, entries.length ? "budgets:" : "budgets: {}");
   mkdirSync(join(budgetFile(home), ".."), { recursive: true, mode: 0o700 });
   writeFileSync(budgetFile(home), entries.length ? `${text}${entries.join("\n")}\n` : text);
@@ -73,6 +61,21 @@ export function dockerChecks(root: string, core: string, home: string): Check[] 
       checks.push({ check: `agent ${p.org}/${p.id}/${r} launches with docker-ops`, ok, detail: `run: ./setup role add ${p.org}/${p.id} ${r}` });
     }
   }
+
+  // the Main session loads <root>/.omp/extensions/docker-ops.ts; a session started anywhere else needs the user loader
+  const entry = join(pkg, "index.ts");
+  const userLoader = join(home, ".omp", "agent", "extensions", "docker-ops.ts");
+  let reaperOn = false;
+  try {
+    reaperOn = settings(dockerDir(home)).enabled;
+  } catch {
+    // an unreadable budget file is reported by its own check below
+  }
+  checks.push({
+    check: "docker-ops reaper in sessions outside the workspace",
+    ok: !reaperOn || (existsSync(userLoader) && readFileSync(userLoader, "utf8").includes(entry)),
+    detail: `add ${userLoader} with: export { default } from ${JSON.stringify(entry)};`,
+  });
 
   checks.push(
     yamlFileCheck(keepListFile(home), join(pkg, "keep.template.yml"), "docker keep-list readable", "a YAML mapping (projects, containers, images, volumes, thresholds)", () => true),

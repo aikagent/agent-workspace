@@ -8,6 +8,10 @@ reserve_mib: 2048     # kept free inside the VM
 
 kube_context: ""      # the local cluster's kubectl context (e.g. orbstack, docker-desktop, kind-dev); empty = no Kubernetes
 
+# Stops ephemeral stacks once no omp session uses them for grace_minutes (docs/specs/docker-ops-reaper.md).
+# Off: it only reports what it would stop. Mark stacks with `budget.ts mode <stack> keep|ephemeral`.
+reaper: { enabled: false, grace_minutes: 10 }
+
 budgets: {}           # e.g.
                       #   shop: { memory_mib: 2048 }                    # compose project, no expiry
                       #   ns/shop-e2e: { memory_mib: 4096, ttl_days: 2 }  # namespace, listed as expired after 2 days

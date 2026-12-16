@@ -61,15 +61,20 @@ describe("the budget file the step writes", () => {
   afterEach(() => rmSync(home, { recursive: true, force: true }));
 
   test("keeps the template's comments and holds the chosen values", () => {
-    writeBudget(home, TEMPLATE, { reserve_mib: 1536, kube_context: "orbstack", budgets: { shop: 512, "ns/dev": 1280 } });
+    writeBudget(home, TEMPLATE, { reserve_mib: 1536, kube_context: "orbstack", budgets: { shop: 512, "ns/dev": 1280 }, reaper: true });
     const text = readFileSync(budgetFile(home), "utf8");
     expect(text).toContain("# Memory budget of the local container VM");
-    expect(Bun.YAML.parse(text)).toEqual({ reserve_mib: 1536, kube_context: "orbstack", budgets: { shop: { memory_mib: 512 }, "ns/dev": { memory_mib: 1280 } } });
+    expect(Bun.YAML.parse(text)).toEqual({
+      reserve_mib: 1536,
+      kube_context: "orbstack",
+      reaper: { enabled: true, grace_minutes: 10 },
+      budgets: { shop: { memory_mib: 512 }, "ns/dev": { memory_mib: 1280 } },
+    });
   });
 
-  test("no context and no budgets stay empty", () => {
-    writeBudget(home, TEMPLATE, { reserve_mib: 2048, kube_context: "", budgets: {} });
-    expect(Bun.YAML.parse(readFileSync(budgetFile(home), "utf8"))).toEqual({ reserve_mib: 2048, kube_context: "", budgets: {} });
+  test("no context and no budgets stay empty, and the reaper stays off", () => {
+    writeBudget(home, TEMPLATE, { reserve_mib: 2048, kube_context: "", budgets: {}, reaper: false });
+    expect(Bun.YAML.parse(readFileSync(budgetFile(home), "utf8"))).toEqual({ reserve_mib: 2048, kube_context: "", reaper: { enabled: false, grace_minutes: 10 }, budgets: {} });
   });
 
   test("a missing or still-empty file counts as not set up; one with a context or a budget does not", () => {

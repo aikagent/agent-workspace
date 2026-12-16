@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### docker-ops reaper: stacks stop when no session uses them
+- Stacks are marked `keep` or `ephemeral`: `modes.yml` (`budget.ts mode <stack> keep|ephemeral`, any time), the keep-list, or the `aw.mode` label docker-ops sets when it creates a stack (`budget.ts labels`). Unmarked stacks are never stopped; the next session asks about each once.
+- docker-ops claims every stack for its omp process before starting it (`budget.ts claim`); the claim lives as long as the process.
+- The docker-ops extension reaps at session start, in a child process so a hung Docker never holds omp up (stacks whose claiming process is gone, which covers crashes and reboots), and when the omp process exits (claims released, then a detached pass after `reaper.grace_minutes`, default 10): `ephemeral` stacks are stopped, or taken down without `-v` with `remove: true`; only `e2e-` namespaces on a local cluster are ever deleted (with their PVCs); compose volumes never. A stopped namespace's replica counts are logged with the commands that restore them. Off by default (`reaper.enabled` in the budget file): it only reports until turned on, and it acts on nothing while the keep-list is missing.
+- Loaded in the Main session by `.omp/extensions/docker-ops.ts`; the wizard offers the user loader for sessions outside the workspace and `./setup verify` reports it. The wizard's Local containers step turns the reaper on and marks running stacks (nothing selected keeps everything).
+- `budget.ts watch` flags `restart: always`, which undoes a stop at the next engine restart.
+
 ### docker-ops runs the local Kubernetes cluster and admits every stack against the VM memory
 - docker-ops now also runs `kubectl`/`helm` on the local cluster only: the context named by `kube_context` in the budget file, namespaces the task names, never `kube-system`, `default` or another cluster.
 - Every start goes through admission: a budget per stack in `~/.agent-workspace/docker/budget.yml` (compose project, `ns/<namespace>` or `ctr/<container>`), declared memory limits within that budget, `budget.ts check` before (refuses a stack that does not fit next to what runs, keeping `reserve_mib` free), `budget.ts watch` after (restarts and OOM kills), and `budget.ts expired` for stacks past their `ttl_days` or running without a budget.

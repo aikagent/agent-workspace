@@ -1,18 +1,26 @@
 #!/usr/bin/env bun
 /**
- * Memory budget of the local container VM (read-only: runs only docker/kubectl reads).
+ * Memory budget of the local container VM. Every command only reads, except `reap` with reaper.enabled
+ * (stops ephemeral stacks) and the local files claim/mode/labels write under ~/.agent-workspace/docker/.
  *   bun budget.ts status                    what runs, charged against the VM
  *   bun budget.ts check <stack>...          exit 1 when one of the stacks has no budget or they do not fit together
  *   bun budget.ts watch <stack> [s] [since] exit 1 when nothing of <stack> runs, it restarts within s seconds (default 60),
  *                                           or anything was OOM-killed since `since` (unix seconds taken before the start)
  *   bun budget.ts expired                   running stacks past their ttl_days, or with no budget
+ *   bun budget.ts claim <stack>...          this omp process uses the stacks (the reaper leaves them running while it lives)
+ *   bun budget.ts mode <stack> keep|ephemeral   mark a stack (modes.yml); keep is never stopped by the reaper
+ *   bun budget.ts labels <project> keep|ephemeral [service...]   write a compose override labelling every service
+ *                                           (services from args, else stdin), print its path for `-f`
+ *   bun budget.ts reap [wait-seconds|--after-grace] [--json]   one reaper pass; with a wait, a pass now (it records when
+ *                                           the stacks lost their claims) and another after the wait (acts only when reaper.enabled)
  * A stack is a compose project, `ns/<namespace>` or `ctr/<container>`; budgets live in ~/.agent-workspace/docker/budget.yml,
  * where a key may end in `*` (e.g. `ns/e2e-*`) for names that change every run.
  */
 import { $ } from "bun";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
+import { claim, dockerDir, processStarts, reap, setMode, settings } from "./reaper";
 
 export type Budget = { reserve_mib: number; kube_context?: string; budgets: Record<string, { memory_mib: number; ttl_days?: number }> };
 export type Usage = { unit: string; memMib: number };
@@ -112,7 +120,73 @@ async function since(budget: Budget): Promise<{ unit: string; since: Date }[]> {
   return [...first].map(([unit, d]) => ({ unit, since: d }));
 }
 
+/** The omp process this command runs under: the nearest ancestor named omp (omp's bash runs in-process), else the parent. */
+export function ompPid(start = process.ppid): number {
+  for (let pid = start, hops = 0; pid > 1 && hops < 8; hops++) {
+    const r = Bun.spawnSync(["ps", "-o", "ppid=,comm=", "-p", String(pid)], { stdout: "pipe" });
+    const [ppid, ...comm] = r.stdout.toString().trim().split(/\s+/);
+    if (!ppid) break;
+    if (basename(comm.join(" ")) === "omp") return pid;
+    pid = Number(ppid);
+  }
+  return start;
+}
+
+/** A compose override that puts the reaper labels on every service. */
+export function labelOverride(project: string, mode: string, services: string[]): string {
+  const svc = services.map((s) => `  ${JSON.stringify(s)}:\n    labels:\n      aw.mode: ${mode}\n      aw.project: ${JSON.stringify(project)}`).join("\n");
+  return `# written by docker-ops (budget.ts labels); pass with -f after the project's own compose files\nservices:\n${svc}\n`;
+}
+
+const MODES: Record<string, true> = { keep: true, ephemeral: true };
+
 async function main(cmd = "status", ...args: string[]): Promise<number> {
+  if (cmd === "claim") {
+    if (!args.length) throw new Error("usage: budget.ts claim <stack>...");
+    const pid = ompPid();
+    const pidStart = processStarts([pid])[pid];
+    if (!pidStart) throw new Error(`cannot read the start time of process ${pid}`);
+    for (const s of args) claim(dockerDir(), s, { pid, pidStart, cwd: process.cwd() });
+    console.log(`claimed ${args.join(" ")} for omp process ${pid}`);
+    return 0;
+  }
+  if (cmd === "mode") {
+    const [stack, mode] = args;
+    if (!stack || !MODES[mode]) throw new Error("usage: budget.ts mode <stack> keep|ephemeral");
+    setMode(dockerDir(), stack, mode as "keep" | "ephemeral");
+    console.log(`${stack}: ${mode}`);
+    return 0;
+  }
+  if (cmd === "labels") {
+    const [project, mode, ...given] = args;
+    if (!project || !MODES[mode]) throw new Error("usage: budget.ts labels <project> keep|ephemeral [service...]");
+    const services = given.length ? given : lines(await Bun.stdin.text());
+    if (!services.length) throw new Error("no services: pass them, or pipe `docker compose config --services`");
+    const dir = join(dockerDir(), "overrides");
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const file = join(dir, `${project}.labels.yml`);
+    writeFileSync(file, labelOverride(project, mode, services));
+    console.log(file);
+    return 0;
+  }
+  if (cmd === "reap") {
+    const json = args.includes("--json");
+    const given = args.find((a) => a !== "--json");
+    const wait = given === "--after-grace" ? Math.ceil(settings(dockerDir()).graceMs / 1000) + 5 : Number(given ?? 0);
+    if (wait > 0) {
+      reap();
+      await Bun.sleep(wait * 1000);
+    }
+    const r = reap();
+    if (json) {
+      console.log(JSON.stringify(r));
+      return 0;
+    }
+    for (const a of r.actions) console.log(`${a.done ? "done" : a.error ? `failed (${a.error})` : "would"}: ${a.kind} ${a.stack}: ${a.cmd.join(" ")}`);
+    if (!r.actions.length) console.log("nothing to reap");
+    if (r.unmarked.length) console.log(`unmarked (never reaped; mark with: budget.ts mode <stack> keep|ephemeral): ${r.unmarked.join(", ")}`);
+    return 0;
+  }
   const budget = Bun.YAML.parse(readFileSync(join(homedir(), ".agent-workspace", "docker", "budget.yml"), "utf8")) as Budget;
   const vmMib = Math.floor(Number((await $`docker info --format ${"{{.MemTotal}}"}`.text()).trim()) / 1048576);
   if (cmd === "status" || cmd === "check") {
@@ -134,6 +208,9 @@ async function main(cmd = "status", ...args: string[]): Promise<number> {
     const running = [...(await containers()).values()].filter((u) => u === stack).length;
     const ooms = lines(await $`docker events --since ${t0} --until ${Math.floor(Date.now() / 1000)} --filter event=oom --format ${"{{.Actor.Attributes.name}}"}`.text());
     console.log(`${stack}: ${running} containers running; restarts ${before} -> ${after} in ${secs}s; OOM kills in the VM since ${t0}: ${ooms.length ? ooms.join(", ") : "none"}`);
+    const names = [...(await containers())].filter(([, u]) => u === stack).map(([n]) => n);
+    const always = names.length ? lines(await $`docker inspect -f ${"{{.Name}} {{.HostConfig.RestartPolicy.Name}}"} ${names}`.nothrow().text()).filter((l) => l.endsWith(" always")) : [];
+    if (always.length) console.log(`note: restart: always on ${always.map((l) => l.split(" ")[0].replace(/^\//, "")).join(", ")}; a stop is undone by the next engine restart, propose unless-stopped`);
     return !running || after > before || ooms.length ? 1 : 0;
   }
   if (cmd === "expired") {
@@ -142,7 +219,7 @@ async function main(cmd = "status", ...args: string[]): Promise<number> {
     if (!rows.length) console.log("nothing expired");
     return 0;
   }
-  throw new Error(`unknown command ${cmd}: status | check <stack> | watch <stack> [s] | expired`);
+  throw new Error(`unknown command ${cmd}: status | check <stack> | watch <stack> [s] | expired | claim | mode | labels | reap`);
 }
 
 if (import.meta.main) process.exit(await main(...process.argv.slice(2)));
