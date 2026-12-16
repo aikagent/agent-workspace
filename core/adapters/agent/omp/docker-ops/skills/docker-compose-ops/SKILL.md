@@ -69,6 +69,23 @@ fires. Run them only with the engineer's go-ahead for that exact command, or
 type the raw command instead so the prompt fires: `docker compose -p <project>
 down -v`, `docker compose -p <project> rm -sf <svc>`.
 
+## Memory budget (every start)
+
+`scripts/budget.ts` charges what runs against the VM memory and the engineer's
+`~/.agent-workspace/docker/budget.yml`; it only reads (`docker ps/stats/inspect/events`,
+`kubectl get`). The docker-ops agent runs it before and after starting anything:
+
+```bash
+B=skill://docker-compose-ops/scripts/budget.ts
+bun $B status              # what runs, charged against the VM
+bun $B check <stack>       # exit 1: no budget, or it does not fit
+bun $B watch <stack> 60    # exit 1: it restarted, or anything was OOM-killed
+bun $B expired             # stacks past ttl_days or running without a budget
+```
+
+A stack is a compose project (`shop`), a Kubernetes namespace (`ns/shop-e2e`) or a
+lone container (`ctr/name`).
+
 ## Prefer the project's own Makefile when it exists
 
 Many repos already wrap compose in a `Makefile` (`make up-d`, `make down`,

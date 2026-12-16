@@ -1,9 +1,57 @@
-import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { parseMib, unitOf } from "../../adapters/agent/omp/docker-ops/skills/docker-compose-ops/scripts/budget";
 import { dockerOpsPackage, loadWorkspace, shq, type Check } from "./workspace";
 
 /** The engineer's keep-list; may be a link to a file they already keep elsewhere. */
 export const keepListFile = (home: string): string => join(home, ".agent-workspace", "docker", "keep.yml");
+/** The VM memory budget docker-ops admits stacks against. */
+export const budgetFile = (home: string): string => join(home, ".agent-workspace", "docker", "budget.yml");
+
+// shortcut: a cluster in a VM on a private IP (minikube's 192.168.49.2) is not offered, since it can't be told
+// apart from a LAN server; such a user types the context into budget.yml themselves.
+const LOCAL_HOSTS: Record<string, true> = { "127.0.0.1": true, localhost: true, "0.0.0.0": true, "[::1]": true, "kubernetes.docker.internal": true };
+
+/** Contexts of a `kubectl config view -o json` whose cluster server runs on this machine. */
+export function localContexts(kubeconfig: { clusters?: { name: string; cluster?: { server?: string } }[]; contexts?: { name: string; context?: { cluster?: string } }[] }): string[] {
+  const servers = new Map((kubeconfig.clusters ?? []).map((c) => [c.name, c.cluster?.server ?? ""]));
+  return (kubeconfig.contexts ?? [])
+    .filter((c) => {
+      const server = servers.get(c.context?.cluster ?? "");
+      return !!server && URL.canParse(server) && LOCAL_HOSTS[new URL(server).hostname] === true;
+    })
+    .map((c) => c.name);
+}
+
+/** Proposed budgets from `docker ps` (name, project, namespace) and `docker stats` (name, usage) lines: each stack's use, rounded up to 256 MiB. */
+export function seedBudgets(ps: string[], stats: string[]): Record<string, number> {
+  const unit = new Map(ps.map((l) => { const [name, proj, ns] = l.split("\t"); return [name, unitOf(name, proj ?? "", ns ?? "")]; }));
+  const used: Record<string, number> = {};
+  for (const l of stats) {
+    const [name, mem] = l.split("\t");
+    const u = unit.get(name) ?? `ctr/${name}`;
+    used[u] = (used[u] ?? 0) + parseMib(mem ?? "");
+  }
+  return Object.fromEntries(Object.entries(used).map(([u, mib]) => [u, Math.max(256, Math.ceil(mib / 256) * 256)]));
+}
+
+/** Writes the budget file from the template, keeping its comments. */
+export function writeBudget(home: string, template: string, v: { reserve_mib: number; kube_context: string; budgets: Record<string, number> }): void {
+  const entries = Object.entries(v.budgets).map(([k, mib]) => `  ${JSON.stringify(k)}: { memory_mib: ${mib} }`);
+  const text = readFileSync(template, "utf8")
+    .replace(/^reserve_mib: \d+/m, `reserve_mib: ${v.reserve_mib}`)
+    .replace(/^kube_context: ""/m, `kube_context: ${JSON.stringify(v.kube_context)}`)
+    .replace(/^budgets: \{\}/m, entries.length ? "budgets:" : "budgets: {}");
+  mkdirSync(join(budgetFile(home), ".."), { recursive: true, mode: 0o700 });
+  writeFileSync(budgetFile(home), entries.length ? `${text}${entries.join("\n")}\n` : text);
+}
+
+/** No file yet, or still the template's empty one (no context, no budgets). */
+export function budgetUnset(home: string): boolean {
+  if (!existsSync(budgetFile(home))) return true;
+  const b = Bun.YAML.parse(readFileSync(budgetFile(home), "utf8")) as { kube_context?: string; budgets?: object } | null;
+  return !b?.kube_context && Object.keys(b?.budgets ?? {}).length === 0;
+}
 
 /**
  * Checks for `verify`: the package, every agent launched with it, the keep-list (created from the template when
@@ -13,7 +61,7 @@ export function dockerChecks(root: string, core: string, home: string): Check[] 
   const pkg = dockerOpsPackage(core);
   const agent = join(pkg, "agents", "docker-ops.md");
   const skill = join(pkg, "skills", "docker-compose-ops");
-  const parts = [join(pkg, "index.ts"), agent, join(skill, "SKILL.md"), join(skill, "scripts", "compose-ops.sh")];
+  const parts = [join(pkg, "index.ts"), agent, join(skill, "SKILL.md"), join(skill, "scripts", "compose-ops.sh"), join(skill, "scripts", "budget.ts")];
   const checks: Check[] = [{ check: "docker-ops package present", ok: parts.every((p) => existsSync(p)), detail: pkg }];
 
   const ext = `-e ${shq(pkg)}`;
@@ -26,7 +74,16 @@ export function dockerChecks(root: string, core: string, home: string): Check[] 
     }
   }
 
-  checks.push(keepListCheck(home, join(pkg, "keep.template.yml")));
+  checks.push(
+    yamlFileCheck(keepListFile(home), join(pkg, "keep.template.yml"), "docker keep-list readable", "a YAML mapping (projects, containers, images, volumes, thresholds)", () => true),
+    yamlFileCheck(
+      budgetFile(home),
+      join(pkg, "budget.template.yml"),
+      "docker memory budget readable",
+      "a YAML mapping with reserve_mib (a number) and budgets (a mapping)",
+      (m) => typeof m.reserve_mib === "number" && m.budgets !== null && typeof m.budgets === "object" && !Array.isArray(m.budgets),
+    ),
+  );
 
   // docker-ops reads org notes from this folder, so they reach it from sessions outside the workspace too.
   const orgRulesDir = join(home, ".agent-workspace", "docker", "org-rules");
@@ -67,9 +124,8 @@ function isPresent(path: string): boolean {
   }
 }
 
-function keepListCheck(home: string, template: string): Check {
-  const file = keepListFile(home);
-  const check = "docker keep-list readable";
+/** A personal YAML file docker-ops reads: created from its template when missing, never overwritten. */
+function yamlFileCheck(file: string, template: string, check: string, shape: string, valid: (m: Record<string, unknown>) => boolean): Check {
   if (isPresent(file) && !existsSync(file)) return { check, ok: false, detail: `${file} is a broken link` };
   if (!existsSync(file)) {
     mkdirSync(join(file, ".."), { recursive: true, mode: 0o700 });
@@ -77,8 +133,8 @@ function keepListCheck(home: string, template: string): Check {
   }
   try {
     const parsed: unknown = Bun.YAML.parse(readFileSync(file, "utf8"));
-    const ok = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
-    return { check, ok, detail: `${file} must be a YAML mapping (projects, containers, images, volumes, thresholds)` };
+    const ok = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && valid(parsed as Record<string, unknown>);
+    return { check, ok, detail: `${file} must be ${shape}` };
   } catch (e) {
     return { check, ok: false, detail: `${file}: ${(e as Error).message}` };
   }

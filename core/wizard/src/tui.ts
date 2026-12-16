@@ -4,6 +4,7 @@
  */
 import * as p from "@clack/prompts";
 import { existsSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { totalmem } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { readOrgProjects, runImport, scanSource, type Entry } from "./importer";
 import { addToOmp, scanServers, toOmp } from "./mcp";
@@ -11,7 +12,7 @@ import { CONTEXT_PROMPT, catalog, draft, hasOwnRouting, isJev, jevUsable, judgeC
 import { dashboardChecks, dashboardEnabled, dashboardOff, dashboardOn, ternLinkArgs as dashboardLinkArgs, ternLinkCommand as dashboardLinkCommand, ternUnlinkCommand } from "./dashboard";
 import { delegationChecks, delegationOff, delegationOn, ternLinkArgs, ternLinkCommand } from "./delegation";
 import { datasourcesChecks, loadDataSources, localFile, missingPassPaths, orgsWithDataSources, overrideError, setOverride, showLines, writeGenerated, type DataSources } from "./datasources";
-import { dockerChecks } from "./docker";
+import { budgetFile, budgetUnset, dockerChecks, localContexts, seedBudgets, writeBudget } from "./docker";
 import { passChecks, passStore } from "./pass";
 import { STEPS, loadProgress, markDone, nextStep, restart, type Step } from "./progress";
 import {
@@ -670,6 +671,63 @@ async function finish(ctx: Ctx): Promise<void> {
   }
 }
 
+/** The VM memory budget docker-ops admits every local stack against; writes only ~/.agent-workspace/docker/budget.yml. */
+async function docker(ctx: Ctx): Promise<void> {
+  const info = ctx.run("docker", ["info", "--format", "{{.OperatingSystem}}\t{{.MemTotal}}"], { cwd: ctx.root, timeoutMs: 20000 });
+  if (info.status !== 0) return p.log.info("No Docker engine answers; skipped. Start it, then run ./setup and pick this step.");
+  const [engine, bytes] = info.stdout.trim().split("\t");
+  const vmMib = Math.floor(Number(bytes) / 1048576);
+  const shown = budgetFile(ctx.home).replace(ctx.home, "~");
+  p.note(
+    [
+      `Engine ${engine}: its VM has ${vmMib} MiB; this machine has ${Math.floor(totalmem() / 1048576)} MiB.`,
+      "Every container and the local Kubernetes cluster share that VM. docker-ops starts a stack only when it has a",
+      `budget in ${shown} and fits next to what already runs, so one stack can't get every project's processes killed.`,
+    ].join("\n"),
+    "Local containers",
+  );
+  // Rewriting it would drop budgets and ttl_days the engineer or docker-ops added since.
+  if (!budgetUnset(ctx.home)) return p.log.info(`${shown} is already set up; kept as it is (edit it directly to change it).`);
+
+  const kube = ctx.run("kubectl", ["config", "view", "-o", "json"], { cwd: ctx.root, timeoutMs: 20000 });
+  const contexts = kube.status === 0 ? localContexts(JSON.parse(kube.stdout || "{}")) : [];
+  const kube_context = contexts.length
+    ? (answer(
+        await p.select({
+          message: "Which local Kubernetes cluster may docker-ops use? (only clusters on this machine are listed)",
+          options: [...contexts.map((c) => ({ value: c, label: c })), { value: "", label: "None", hint: "no Kubernetes" }],
+          initialValue: contexts[0],
+        }),
+      ) as string)
+    : "";
+
+  const reserve = answer(
+    await p.text({
+      message: "MiB kept free in the VM for start-up spikes",
+      initialValue: "2048",
+      validate: (v) => (/^\d+$/.test(v ?? "") && Number(v) < vmMib ? undefined : `a whole number below ${vmMib}`),
+    }),
+  );
+
+  const budgets: Record<string, number> = {};
+  const ps = ctx.run("docker", ["ps", "--format", '{{.Names}}\t{{.Label "com.docker.compose.project"}}\t{{.Label "io.kubernetes.pod.namespace"}}'], { cwd: ctx.root, timeoutMs: 20000 });
+  const stats = ctx.run("docker", ["stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}"], { cwd: ctx.root, timeoutMs: 60000 });
+  const seeds = ps.status === 0 && stats.status === 0 ? seedBudgets(ps.stdout.split("\n").filter(Boolean), stats.stdout.split("\n").filter(Boolean)) : {};
+  if (Object.keys(seeds).length && answer(await p.confirm({ message: `Give the ${Object.keys(seeds).length} stacks running now a budget? (their current use, rounded up; you confirm each)`, initialValue: false }))) {
+    for (const [stack, mib] of Object.entries(seeds)) {
+      const v = answer(await p.text({ message: `Budget for ${stack} in MiB (empty: none, docker-ops asks at its next start)`, initialValue: String(mib), validate: (x) => (!x || /^\d+$/.test(x) ? undefined : "a whole number, or empty") }));
+      if (v) budgets[stack] = Number(v);
+    }
+  }
+
+  writeBudget(ctx.home, join(ctx.core, "adapters", "agent", "omp", "docker-ops", "budget.template.yml"), { reserve_mib: Number(reserve), kube_context, budgets });
+  p.log.success(`Wrote ${shown}`);
+  p.note(
+    "The VM size is the engine's own setting, and changing it restarts every container: OrbStack `orb config set memory_mib <MiB>`, Colima `colima start --memory <GiB>`, Docker Desktop Settings → Resources.",
+    "VM memory",
+  );
+}
+
 const SCREENS: Record<Step, (ctx: Ctx) => Promise<void>> = {
   tools,
   signin,
@@ -684,6 +742,7 @@ const SCREENS: Record<Step, (ctx: Ctx) => Promise<void>> = {
   dashboard,
   vault,
   datasources,
+  docker,
   verify: verifyScreen,
   finish,
 };

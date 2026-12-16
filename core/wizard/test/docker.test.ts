@@ -83,6 +83,28 @@ describe("the docker keep-list", () => {
   });
 });
 
+describe("the docker memory budget", () => {
+  const budgetFile = () => join(home, ".agent-workspace", "docker", "budget.yml");
+
+  test("a missing budget file is created from the template", () => {
+    expect(find("budget")?.ok).toBe(true);
+    expect(readFileSync(budgetFile(), "utf8")).toBe(readFileSync(join(PKG, "budget.template.yml"), "utf8"));
+  });
+
+  test("an existing budget file is kept as it is", () => {
+    mkdirSync(join(budgetFile(), ".."), { recursive: true });
+    writeFileSync(budgetFile(), "reserve_mib: 1024\nbudgets: { shop: { memory_mib: 512 } }\n");
+    expect(find("budget")?.ok).toBe(true);
+    expect(readFileSync(budgetFile(), "utf8")).toContain("shop");
+  });
+
+  test("a budget file without reserve_mib and budgets is reported", () => {
+    mkdirSync(join(budgetFile(), ".."), { recursive: true });
+    writeFileSync(budgetFile(), "projects: []\n");
+    expect(find("budget")?.ok).toBe(false);
+  });
+});
+
 describe("one docker-ops on the machine", () => {
   const ownAgent = () => join(home, ".omp", "agent", "agents", "docker-ops.md");
   const ownSkill = () => join(home, ".omp", "agent", "skills", "docker-compose-ops");
@@ -137,6 +159,12 @@ describe("the Main session's Docker prompts (.omp/config.yml)", () => {
       "docker network rm n",
     ])
       expect(prompts(cmd)).toBe(true);
+  });
+
+  test("deleting from the local cluster prompts, now that docker-ops runs Kubernetes", () => {
+    for (const cmd of ["kubectl --context orbstack delete namespace shop-e2e", "timeout 60 kubectl delete ns x", "helm --kube-context kind-dev uninstall vault -n v"])
+      expect(prompts(cmd)).toBe(true);
+    for (const cmd of ["kubectl --context kind-dev get pods -A", "kubectl logs x"]) expect(prompts(cmd)).toBe(false);
   });
 
   test("routine Docker commands the agent may run without asking do not prompt", () => {

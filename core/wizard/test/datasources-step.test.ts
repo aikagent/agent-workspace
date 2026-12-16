@@ -5,15 +5,15 @@ import { join } from "node:path";
 import { overrideError } from "../src/datasources";
 import { STEPS } from "../src/progress";
 
-const BEFORE = ["tools", "signin", "org", "import", "projects", "roles", "context", "mcp", "routing", "delegation", "dashboard", "vault", "verify", "finish"];
+const BEFORE = ["tools", "signin", "org", "import", "projects", "roles", "context", "mcp", "routing", "delegation", "dashboard", "vault", "docker", "verify", "finish"];
 const WIZARD = join(import.meta.dir, "..");
 
 describe("datasources step", () => {
-  test("sits between vault and verify and leaves every other step in place", () => {
+  test("sits between vault and the local containers step and leaves every other step in place", () => {
     expect(STEPS.indexOf("datasources")).toBe(STEPS.indexOf("vault") + 1);
-    expect(STEPS.indexOf("verify")).toBe(STEPS.indexOf("datasources") + 1);
+    expect(STEPS.indexOf("docker")).toBe(STEPS.indexOf("datasources") + 1);
     expect(STEPS.filter((s) => s !== "datasources")).toEqual(BEFORE);
-    BEFORE.slice(0, BEFORE.indexOf("verify")).forEach((s, i) => expect(STEPS.indexOf(s as never)).toBe(i));
+    BEFORE.slice(0, BEFORE.indexOf("docker")).forEach((s, i) => expect(STEPS.indexOf(s as never)).toBe(i));
   });
 
   test("both verify lists include the data-source checks", () => {

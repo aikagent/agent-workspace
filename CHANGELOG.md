@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### docker-ops runs the local Kubernetes cluster and admits every stack against the VM memory
+- docker-ops now also runs `kubectl`/`helm` on the local cluster only: the context named by `kube_context` in the budget file, namespaces the task names, never `kube-system`, `default` or another cluster.
+- Every start goes through admission: a budget per stack in `~/.agent-workspace/docker/budget.yml` (compose project, `ns/<namespace>` or `ctr/<container>`), declared memory limits within that budget, `budget.ts check` before (refuses a stack that does not fit next to what runs, keeping `reserve_mib` free), `budget.ts watch` after (restarts and OOM kills), and `budget.ts expired` for stacks past their `ttl_days` or running without a budget.
+- `./setup verify` creates the budget file from `budget.template.yml` when it is missing.
+- New wizard step **Local containers** (before Verify): picks the local cluster context (only servers on this machine are offered), the reserve, and optional budgets seeded from what runs now. A workspace that already finished setup reaches it through "Change one step".
+
 ## v0.3.0 — 2026-12-08
 
 ### Data sources (#19)
