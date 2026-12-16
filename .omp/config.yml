@@ -11,3 +11,6 @@ bash:
     - { match: "*docker* rmi*", approval: prompt }
     - { match: "*docker* kill*", approval: prompt }
     - { match: "*docker* prune*", approval: prompt }
+    # docker-ops also runs the local Kubernetes cluster: deleting from it loses data too
+    - { match: "*kubectl *delete*", approval: prompt }
+    - { match: "*helm *uninstall*", approval: prompt }

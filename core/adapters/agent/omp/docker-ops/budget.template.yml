@@ -1,0 +1,14 @@
+# Memory budget of the local container VM, read by the docker-ops agent before it starts any local stack.
+# A stack is a compose project (its name), a Kubernetes namespace (`ns/<name>`) or a lone container (`ctr/<name>`).
+# docker-ops refuses to start a stack that has no budget here, or whose budget does not fit next to what runs:
+# running stacks count at their budget (or their current use when it is higher, or when they have none),
+# and `reserve_mib` stays free for start-up spikes. Check: `bun <skill>/scripts/budget.ts status`.
+
+reserve_mib: 2048     # kept free inside the VM
+
+kube_context: ""      # the local cluster's kubectl context (e.g. orbstack, docker-desktop, kind-dev); empty = no Kubernetes
+
+budgets: {}           # e.g.
+                      #   shop: { memory_mib: 2048 }                    # compose project, no expiry
+                      #   ns/shop-e2e: { memory_mib: 4096, ttl_days: 2 }  # namespace, listed as expired after 2 days
+                      #   "ns/e2e-*": { memory_mib: 3072, ttl_days: 1 }   # a trailing * covers names that change every run
